@@ -1,11 +1,21 @@
 import math
+import cmath
 from dataclasses import dataclass
 
-from .bezier_geometry import Point, Cubic
+from .bezier_geometry import Cubic, Point
+
+_MAX_EASE = math.radians(70)  # one cubic can't follow a longer ease
+_MIN_TURN = 1e-3  # flatter corners (and full U-turns) stay sharp
+_TINY = 1e-9  # share of the perimeter that counts as nothing
 
 
 @dataclass
 class CornerRounding:
+    """
+    radius: how deep the corner is cut, same as an arc of this radius
+    smoothing: 0 is a plain arc, 1 eases the whole way (a square becomes a squircle)
+    """
+
     radius: float = 0.0
     smoothing: float = 0.0
 
@@ -14,230 +24,133 @@ class CornerRounding:
         return cls(0.0, 0.0)
 
 
-class RoundedCorner:
-    """
-    Computes the G2-continuous (curvature-continuous) rounding geometry
-    for a single polygon corner defined by three points p0 -> p1 -> p2,
-    where p1 is the sharp corner tip.
+def round_corners(
+    vertices: list[Point], roundings: list[CornerRounding]
+) -> list[tuple[list[Cubic], bool]]:
+    z = [complex(p.x, p.y) for p in vertices]
+    n = len(z)
+    edges = [z[(i + 1) % n] - z[i] for i in range(n)]
+    lengths = [abs(e) for e in edges]
+    tiny = _TINY * sum(lengths)
+    winding = sum((z[i].conjugate() * z[(i + 1) % n]).imag for i in range(n))
 
-    The rounding consists of three cubic Bezier segments:
-      1. Entry flanking curve  - eases from the straight edge into the arc.
-      2. Circular arc segment  - a true circular arc at the corner.
-      3. Exit flanking curve   - eases from the arc back onto the straight edge.
-
-    Key distances (measured from the corner tip p1 along each edge):
-
-        expected_round_cut  - distance to the tangent point of the
-                              unsmoothed circular arc. The arc begins and
-                              ends exactly here when smoothing == 0.
-        expected_cut        - distance to where the flanking curve starts,
-                              i.e. expected_round_cut x (1 + smoothing).
-                              This is how much space the full rounding
-                              consumes on each side of the corner.
-
-    Attributes:
-        p0, p1, p2:          Original skeleton vertices. p1 is the corner.
-        rounding:            CornerRounding parameters (radius, smoothing).
-        d1:                  Unit vector from p1 toward p0 (incoming direction).
-        d2:                  Unit vector from p1 toward p2 (outgoing direction).
-        smoothing:           Smoothing factor in [0, 1]. 0 = pure arc, 1 = maximum blend.
-        cos_angle:           Cosine of the half-angle at the corner.
-        sin_angle:           Sine of the half-angle at the corner.
-        expected_round_cut:  Arc tangent cut distance (no smoothing).
-        is_convex:           True if this corner is convex relative to the polygon interior.
-        center:              Center of the rounding circle (set during get_cubics).
-    """
-
-    DISTANCE_EPSILON = 1e-3  # Threshold below which distances are treated as zero.
-
-    def __init__(
-        self,
-        p0: Point,
-        p1: Point,
-        p2: Point,
-        rounding: CornerRounding | None = None,
-        clockwise_winding: bool = True,
-    ):
-        self.p0, self.p1, self.p2 = p0, p1, p2
-        self.rounding = rounding
-
-        v01 = p0 - p1  # vector from corner toward previous vertex
-        v21 = p2 - p1  # vector from corner toward next vertex
-        d01, d21 = v01.get_distance(), v21.get_distance()
-
-        if d01 > 0 and d21 > 0:
-            self.d1, self.d2 = v01 / d01, v21 / d21  # unit direction vectors
-            self.corner_radius = rounding.radius if rounding else 0.0
-            self.smoothing = rounding.smoothing if rounding else 0.0
-            self.cos_angle = self.d1.dot_product(self.d2)
-            self.sin_angle = math.sqrt(max(0.0, 1.0 - (self.cos_angle**2)))
-
-            # 2D Cross Product (v_in x v_out) to find turn direction
-            # v_in x v_out > 0 -> CW (concave)
-            #              < 0 -> CCW (convex)
-            v_in = p1 - p0
-            v_out = p2 - p1
-            cross = (v_in.x * v_out.y) - (v_in.y * v_out.x)
-
-            self.is_convex = cross <= 0 if clockwise_winding else cross >= 0
-
-            # Distance from the corner tip to the tangent point of the inscribed circle.
-            # Derived from: tan(half_angle) = radius / expected_round_cut
-            # which rearranges to: expected_round_cut = radius × cos(a) / sin(a) + radius / sin(a)
-            #                                         = radius × (cos(a) + 1) / sin(a)
-            if self.sin_angle > 1e-3:
-                self.expected_round_cut = (
-                    self.corner_radius * (self.cos_angle + 1) / self.sin_angle
-                )
-            else:
-                self.expected_round_cut = 0.0
-        else:
-            # zero-length edge - treat as a point with no rounding.
-            self.d1 = self.d2 = Point(0, 0)
-            self.corner_radius = self.smoothing = self.cos_angle = self.sin_angle = 0.0
-            self.expected_round_cut = self.is_convex = True
-
-        self.center = Point(0, 0)
-
-    @property
-    def expected_cut(self) -> float:
-        """Total cut distance from the corner tip, including the smoothing extension."""
-        return (1 + self.smoothing) * self.expected_round_cut
-
-    def get_cubics(self, allowed_cut_0: float, allowed_cut_1: float) -> list[Cubic]:
-        """Generate the three cubic Bezier curves that form this rounded corner."""
-
-        # for symmetry
-        allowed_cut = min(allowed_cut_0, allowed_cut_1)
-
-        # return if no space available or zero radius
-        if (
-            self.expected_round_cut < self.DISTANCE_EPSILON
-            or allowed_cut < self.DISTANCE_EPSILON
-            or self.corner_radius < self.DISTANCE_EPSILON
-        ):
-            self.center = self.p1
-            # zero_seg = Cubic.straight_line(self.p1.x, self.p1.y, self.p1.x, self.p1.y)
-            # return [zero_seg, zero_seg, zero_seg]
-            return [Cubic.straight_line(self.p1.x, self.p1.y, self.p1.x, self.p1.y)]
-
-        # Arc tangent cut distance
-        actual_round_cut = min(allowed_cut, self.expected_round_cut)
-
-        # Smoothing for each side based on space
-        actual_smoothing0 = self._calculate_actual_smoothing(allowed_cut_0)
-        actual_smoothing1 = self._calculate_actual_smoothing(allowed_cut_1)
-
-        # Scale radius if we had to shrink the cut to fit
-        actual_r = self.corner_radius * actual_round_cut / self.expected_round_cut
-
-        # Calculate center of the rounding circle
-        # The center lies along the angle bisector from p1
-        center_dist = math.sqrt((actual_r**2) + (actual_round_cut**2))
-        bisector_dir = (self.d1 + self.d2).get_direction()  # d1 and d2 are unit vectors
-        self.center = self.p1 + bisector_dir * center_dist
-
-        # Tangent points on either sides. Smoothening is done using this as base
-        circle_inter0 = self.p1 + self.d1 * actual_round_cut
-        circle_inter2 = self.p1 + self.d2 * actual_round_cut
-
-        flanking0 = self._compute_flanking_curve(
-            actual_round_cut,
-            actual_smoothing0,
-            self.p1,
-            self.p0,
-            circle_inter0,
-            circle_inter2,
-            self.center,
-            actual_r,
+    turns, shapes = [], []
+    for i in range(n):
+        has_edges = lengths[i - 1] > tiny and lengths[i] > tiny
+        turn = cmath.phase(edges[i] / edges[i - 1]) if has_edges else 0.0
+        can_round = (
+            roundings[i].radius > 0 and _MIN_TURN < abs(turn) < math.pi - _MIN_TURN
         )
-        flanking2 = self._compute_flanking_curve(
-            actual_round_cut,
-            actual_smoothing1,
-            self.p1,
-            self.p2,
-            circle_inter2,
-            circle_inter0,
-            self.center,
-            actual_r,
-        ).reverse()
+        turns.append(turn)
+        shapes.append(
+            _CornerShape(abs(turn), roundings[i].smoothing) if can_round else None
+        )
 
-        return [
-            flanking0,
-            Cubic.circular_arc(
-                self.center.x,
-                self.center.y,
-                flanking0.p3.x,
-                flanking0.p3.y,
-                flanking2.p0.x,
-                flanking2.p0.y,
-                is_convex=self.is_convex,
-            ),
-            flanking2,
+    wanted = [r.radius * s.reach if s else 0.0 for r, s in zip(roundings, shapes)]
+    cuts = _share_edges(wanted, lengths)
+
+    corners = []
+    for i, shape in enumerate(shapes):
+        is_spike = abs(turns[i]) >= math.pi - _MIN_TURN
+        is_convex = is_spike or turns[i] * winding >= 0
+        if shape is None or cuts[i] <= tiny:
+            tip = vertices[i]
+            corners.append(([Cubic(tip, tip, tip, tip)], is_convex))
+            continue
+
+        heading = edges[i - 1] / lengths[i - 1]
+        start = z[i] - heading * cuts[i]
+        step = heading * cuts[i] / shape.reach
+        curves = []
+        for curve in shape.get_curves():
+            if turns[i] < 0:
+                curve = [w.conjugate() for w in curve]
+            placed = [start + step * w for w in curve]
+            curves.append(Cubic(*(Point(w.real, w.imag) for w in placed)))
+        corners.append((curves, is_convex))
+    return corners
+
+
+def _share_edges(wanted: list[float], edges: list[float]) -> list[float]:
+    # corners grow together until they get what they want or bump into a neighbour
+    n = len(wanted)
+    given = [None if w > 0 else 0.0 for w in wanted]
+    while None in given:
+        stops = {i: 1.0 for i in range(n) if given[i] is None}
+        for i, length in enumerate(edges):
+            ends = (i, (i + 1) % n)
+            growing = [k for k in ends if given[k] is None]
+            if growing:
+                room = length - sum(given[k] or 0.0 for k in ends)
+                share = max(0.0, room / sum(wanted[k] for k in growing))
+                for k in growing:
+                    stops[k] = min(stops[k], share)
+        share = min(stops.values())
+        for k, stop in stops.items():
+            if stop <= share + 1e-12:
+                given[k] = wanted[k] * share
+    return given
+
+
+class _CornerShape:
+    # radius 1, starts at 0 heading along +x and turns left
+
+    def __init__(self, turn: float, smoothing: float):
+        smoothing = max(0.0, min(1.0, smoothing))
+        self.turn = turn
+        self.ease = min(smoothing * turn / 2, _MAX_EASE)
+        # this power is what makes a fully smoothed square a squircle
+        ease_end = _get_ease_end(self.ease, power=1 + smoothing)
+        self.center = ease_end + 1j * cmath.exp(1j * self.ease)
+
+        arc_depth = 1 / math.cos(turn / 2) - 1
+        depth = self.center.imag / math.cos(turn / 2) - 1
+        self.scale = arc_depth / depth
+        self.reach = self.scale * (
+            self.center.real + self.center.imag * math.tan(turn / 2)
+        )
+
+    def get_curves(self) -> list[list[complex]]:
+        start, end = self.ease, self.turn - self.ease
+        sweep = end - start
+        handle = 4 / 3 * math.tan(sweep / 4)
+        p0, p3 = self._get_arc_point(start), self._get_arc_point(end)
+        arc = [
+            p0,
+            p0 + handle * cmath.exp(1j * start),
+            p3 - handle * cmath.exp(1j * end),
+            p3,
         ]
+        if self.ease < 1e-6:
+            return [self._scale(arc)]
 
-    def _calculate_actual_smoothing(self, allowed_cut: float) -> float:
-        if allowed_cut > self.expected_cut:
-            return self.smoothing
-        if allowed_cut > self.expected_round_cut:
-            # Proportionally scale smoothing based on available space
-            return (
-                self.smoothing
-                * (allowed_cut - self.expected_round_cut)
-                / (self.expected_cut - self.expected_round_cut)
-            )
-        return 0.0
+        # handle2 sits where the edge meets the arc's tangent, so the bend starts at 0
+        to_arc = p0.imag / math.sin(self.ease)
+        handle2 = p0.real - to_arc * math.cos(self.ease)
+        # handle1 is solved so the bend ends equal to the arc's
+        bend = 1.0
+        if sweep > 1e-4:
+            bend = 2 / 3 * (1 - math.cos(sweep) - handle * math.sin(sweep)) / handle**2
+        handle1 = handle2 - 1.5 * bend * to_arc**2 / math.sin(self.ease)
+        ease_in = [0j, complex(handle1), complex(handle2), p0]
 
-    def _compute_flanking_curve(
-        self,
-        actual_round_cut,
-        smoothing,
-        corner,
-        side_start,
-        circle_inter,
-        other_inter,
-        center,
-        radius,
-    ) -> Cubic:
-        side_dir = (side_start - corner).get_direction()  # unit vector along the edge
-        # Start the curve further back on the straight edge based on smoothing
-        curve_start = corner + side_dir * actual_round_cut * (1 + smoothing)
+        mirror = cmath.exp(1j * self.turn)
+        exit_point = p3 + p0.conjugate() * mirror
+        ease_out = [exit_point - w.conjugate() * mirror for w in reversed(ease_in)]
+        return [self._scale(curve) for curve in (ease_in, arc, ease_out)]
 
-        # Interpolate point on circle to determine where smoothing ends
-        # Creates a point `p` that starts at the tangent point (circle_inter)
-        # and moves to the arc midpoint based on `smoothing` value
-        p = Point.interpolate(
-            circle_inter, (circle_inter + other_inter) / 2.0, smoothing
-        )
-        curve_end = center + (p - center).get_direction() * radius
+    def _get_arc_point(self, heading: float) -> complex:
+        return self.center - 1j * cmath.exp(1j * heading)
 
-        # The end control point must be tangent to the circle at curve_end.
-        # The tangent to a circle at a point is perpendicular to the radius there.
-        circle_tangent = (curve_end - center).rotate_90()
+    def _scale(self, curve: list[complex]) -> list[complex]:
+        return [self.scale * w for w in curve]
 
-        # Find where the straight edge (extended) meets the circle tangent line.
-        # This intersection is the "anchor" that naturally blends both directions.
-        anchor_end = (
-            self._line_intersection(side_start, side_dir, curve_end, circle_tangent)
-            or circle_inter
-        )
 
-        # Place the first control point 1/3 of the way from curve_start to anchor_end.
-        # (Cubic Bezier: p1 at 1/3, p2 at anchor_end gives a smooth entry.)
-        anchor_start = (curve_start + anchor_end * 2.0) / 3.0
-
-        return Cubic(curve_start, anchor_start, anchor_end, curve_end)
-
-    def _line_intersection(self, p0, d0, p1, d1) -> Point | None:
-        """Returns the intersection of two infinite lines."""
-        rotated_d1 = d1.rotate_90()
-        den = d0.dot_product(rotated_d1)
-        if abs(den) < self.DISTANCE_EPSILON:
-            return None
-        num = (p1 - p0).dot_product(rotated_d1)
-        k = num / den
-        return p0 + d0 * k
-
-    def get_start_point(self, allowed_cut: float) -> Point:
-        """Returns the point on the edge where the rounding sequence begins."""
-        return self.p1 + self.d1 * allowed_cut
+def _get_ease_end(angle: float, power: float) -> complex:
+    # power series of a spiral whose bend grows as distance ** power, up to 1
+    total = 0j
+    term = complex((power + 1) * angle)
+    for k in range(16):
+        total += term / (k * (power + 1) + 1)
+        term *= 1j * angle / (k + 1)
+    return total

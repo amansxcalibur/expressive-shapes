@@ -1,6 +1,6 @@
 # expressive-shapes
 
-A pure-Python library for creating, rounding, and morphing polygons using cubic Bezier curves. Inspired by Android's [Material Design shape system](https://developer.android.com/develop/ui/compose/graphics/draw/shapes), brought to Python.
+A pure-Python library for creating, rounding, and morphing polygons using cubic Bezier curves.
 
 <p align="center">
   <img src="https://amansxcalibur.github.io/zenith-resources/cairo-shapes/demo.gif" width="320" alt="Shape morphing demo"/>

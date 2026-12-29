@@ -5,7 +5,7 @@ __version__ = version("expressive-shapes")
 DEBUG = False
 
 from .geometry.bezier_geometry import Point, Cubic
-from .geometry.corner_rounding import CornerRounding, RoundedCorner
+from .geometry.corner_rounding import CornerRounding
 from .geometry.rounded_polygon import RoundedPolygon, Feature
 from .geometry.polygon_measure import (
     MeasuredPolygon,
@@ -20,7 +20,6 @@ __all__ = [
     "Point",
     "Cubic",
     "CornerRounding",
-    "RoundedCorner",
     "RoundedPolygon",
     "Feature",
     "MeasuredPolygon",

@@ -1,8 +1,7 @@
-import math
 from dataclasses import dataclass
 
 from .bezier_geometry import Point, Cubic
-from .corner_rounding import CornerRounding, RoundedCorner
+from .corner_rounding import CornerRounding, round_corners
 
 
 @dataclass
@@ -45,139 +44,22 @@ class RoundedPolygon:
         if per_vertex_rounding and len(per_vertex_rounding) != n:
             raise ValueError("per_vertex_rounding size must match number of vertices.")
 
-        # determine global winding (True if clockwise)
-        is_cw = cls._is_clockwise(vertices)
+        points = [Point(vertices[2 * i], vertices[2 * i + 1]) for i in range(n)]
+        corners = round_corners(points, per_vertex_rounding or [rounding] * n)
 
-        # --- Build a RoundedCorner for each vertex ---
-        rounded_corners = []
-        for i in range(n):
-            v_rounding = per_vertex_rounding[i] if per_vertex_rounding else rounding
-
-            prev_idx = ((i + n - 1) % n) * 2
-            curr_idx = i * 2
-            next_idx = ((i + 1) % n) * 2
-
-            corner = RoundedCorner(
-                Point(vertices[prev_idx], vertices[prev_idx + 1]),
-                Point(vertices[curr_idx], vertices[curr_idx + 1]),
-                Point(vertices[next_idx], vertices[next_idx + 1]),
-                v_rounding,
-                clockwise_winding=is_cw,
-            )
-            rounded_corners.append(corner)
-
-        # --- Resolve overlapping cuts (tight-space adjustment) ---
-        # For each edge, check whether the two flanking corners claim more
-        # space than the edge length provides, and compute scaling ratios.
-        #
-        # cut_adjusts[i] is a (round_ratio, smooth_ratio) pair for the edge
-        # between vertex i and vertex (i+1).
-        #
-        #   round_ratio  – how much to scale the circular-arc cut distance.
-        #                  < 1.0 means the arc had to be shrunk to fit.
-        #   smooth_ratio – how much to scale the smoothing extension beyond
-        #                  the arc tangent point. Only < 1.0 when the arc
-        #                  itself fits but the smoothing overshoot doesn't.
-        cut_adjusts = []
-        for i in range(n):
-            c1: RoundedCorner = rounded_corners[i]
-            c2: RoundedCorner = rounded_corners[(i + 1) % n]
-
-            expected_round_cut = c1.expected_round_cut + c2.expected_round_cut
-            expected_total_cut = c1.expected_cut + c2.expected_cut
-
-            side_len = math.hypot(
-                vertices[i * 2] - vertices[((i + 1) % n) * 2],
-                vertices[i * 2 + 1] - vertices[((i + 1) % n) * 2 + 1],
-            )
-
-            if expected_round_cut > side_len:
-                cut_adjusts.append((side_len / expected_round_cut, 0.0))
-            elif expected_total_cut > side_len:
-                smooth_ratio = (side_len - expected_round_cut) / (
-                    expected_total_cut - expected_round_cut
-                )
-                cut_adjusts.append((1.0, smooth_ratio))
-            else:
-                cut_adjusts.append((1.0, 1.0))
-
-        # --- Generate Final Features ---
-        # Generate a corner feature paired with a straight edge on each vertex
+        # each corner is followed by the straight edge that leads to the next one
         features = []
-        for i in range(n):
-            # allowed cut on incoming side of corner
-            # (the edge between vertex i-1 and vertex i).
-            r0, s0 = cut_adjusts[(i + n - 1) % n]
-            allowed0 = (
-                rounded_corners[i].expected_round_cut * r0
-                + (
-                    rounded_corners[i].expected_cut
-                    - rounded_corners[i].expected_round_cut
-                )
-                * s0
-            )
-
-            # allowed cut on outgoing side of corner
-            # (the edge between vertex i and vertex i+1).
-            r1, s1 = cut_adjusts[i]
-            allowed1 = (
-                rounded_corners[i].expected_round_cut * r1
-                + (
-                    rounded_corners[i].expected_cut
-                    - rounded_corners[i].expected_round_cut
-                )
-                * s1
-            )
-
-            # build corner cubic bezier curve
-            corner_cubics: Cubic = rounded_corners[i].get_cubics(allowed0, allowed1)
-            features.append(
-                Feature(
-                    curves=corner_cubics,
-                    type="corner",
-                    is_convex=rounded_corners[i].is_convex,
-                )
-            )
-
-            # build straight edge from bezier curve end
-            # We need the start of the NEXT corner to draw the line to it
-            next_r0, next_s0 = cut_adjusts[i]  # The side between i and i+1
-            next_allowed0 = (
-                rounded_corners[(i + 1) % n].expected_round_cut * next_r0
-                + (
-                    rounded_corners[(i + 1) % n].expected_cut
-                    - rounded_corners[(i + 1) % n].expected_round_cut
-                )
-                * next_s0
-            )
-
-            next_corner_start = rounded_corners[(i + 1) % n].get_start_point(
-                next_allowed0
-            )
-
-            edge_line = Cubic.straight_line(
-                corner_cubics[-1].p3.x,
-                corner_cubics[-1].p3.y,
-                next_corner_start.x,
-                next_corner_start.y,
-            )
+        for i, (curves, is_convex) in enumerate(corners):
+            features.append(Feature(curves=curves, type="corner", is_convex=is_convex))
+            start = curves[-1].p3
+            end = corners[(i + 1) % n][0][0].p0
+            edge_line = Cubic.straight_line(start.x, start.y, end.x, end.y)
             features.append(Feature(curves=[edge_line], type="edge"))
 
         if center_x is None or center_y is None:
             center_x, center_y = cls._calculate_center(vertices)
 
         return cls(features, center_x, center_y)
-
-    @staticmethod
-    def _is_clockwise(vertices: list[float]) -> bool:
-        # uses Shoelace formula
-        area = 0.0
-        n = len(vertices) // 2
-        for i in range(n):
-            x1, y1 = vertices[i * 2], vertices[i * 2 + 1]
-            x2, y2 = vertices[((i + 1) % n) * 2], vertices[((i + 1) % n) * 2 + 1]
-            area += (x2 - x1) * (y2 + y1)
-        return area > 0
 
     @staticmethod
     def _calculate_center(vertices: list[float]) -> tuple[float, float]:

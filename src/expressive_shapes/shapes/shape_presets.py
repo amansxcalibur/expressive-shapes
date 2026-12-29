@@ -5,7 +5,7 @@ SHARP = CornerRounding(radius=0.0, smoothing=0.0)
 SOFT = CornerRounding(radius=0.2, smoothing=0.8)
 DEEP = CornerRounding(radius=0.2, smoothing=0.0)
 SMOOTH = CornerRounding(radius=0.2, smoothing=0.8)
-VALLEY = CornerRounding(radius=0.2, smoothing=1.0)
+VALLEY = CornerRounding(radius=0.2, smoothing=0.7)
 SMALL_ROUND = CornerRounding(radius=0.10, smoothing=0.0)
 ROUND = CornerRounding(radius=0.20, smoothing=0.0)
 SEMI_MEDIUM_ROUND = CornerRounding(radius=0.3, smoothing=0.0)
@@ -52,10 +52,10 @@ semicircle = [
 ]
 
 oval = [
-    ((0.15, 0.15), FULL_ROUND_SMOOTH),
-    ((0.90, 0.10), SEMI_MEDIUM_ROUND_SMOOTH),
-    ((0.85, 0.85), FULL_ROUND_SMOOTH),
-    ((0.10, 0.90), SEMI_MEDIUM_ROUND_SMOOTH),
+    ((0.15, 0.15), FULL_ROUND),
+    ((0.90, 0.10), SEMI_MEDIUM_ROUND),
+    ((0.85, 0.85), FULL_ROUND),
+    ((0.10, 0.90), SEMI_MEDIUM_ROUND),
 ]
 
 pill = [
@@ -183,49 +183,49 @@ cookie_4 = [
 ]
 
 cookie_8 = [
-    ((0.500, 0.050), SMOOTH),  # Peak 1 (0°)
-    ((0.622, 0.204), VALLEY),  # Cave-in (22.5°)
-    ((0.818, 0.182), SMOOTH),  # Peak 2 (45°)
-    ((0.796, 0.378), VALLEY),  # Cave-in (67.5°)
-    ((0.950, 0.500), SMOOTH),  # Peak 3 (90°)
-    ((0.796, 0.622), VALLEY),  # Cave-in (112.5°)
-    ((0.818, 0.818), SMOOTH),  # Peak 4 (135°)
-    ((0.622, 0.796), VALLEY),  # Cave-in (157.5°)
-    ((0.500, 0.950), SMOOTH),  # Peak 5 (180°)
-    ((0.378, 0.796), VALLEY),  # Cave-in (202.5°)
-    ((0.182, 0.818), SMOOTH),  # Peak 6 (225°)
-    ((0.204, 0.622), VALLEY),  # Cave-in (247.5°)
-    ((0.050, 0.500), SMOOTH),  # Peak 7 (270°)
-    ((0.204, 0.378), VALLEY),  # Cave-in (292.5°)
-    ((0.182, 0.182), SMOOTH),  # Peak 8 (315°)
-    ((0.378, 0.204), VALLEY),  # Cave-in (337.5°)
+    ((0.500, 0.050), ROUND),  # Peak 1 (0°)
+    ((0.622, 0.204), ROUND),  # Cave-in (22.5°)
+    ((0.818, 0.182), ROUND),  # Peak 2 (45°)
+    ((0.796, 0.378), ROUND),  # Cave-in (67.5°)
+    ((0.950, 0.500), ROUND),  # Peak 3 (90°)
+    ((0.796, 0.622), ROUND),  # Cave-in (112.5°)
+    ((0.818, 0.818), ROUND),  # Peak 4 (135°)
+    ((0.622, 0.796), ROUND),  # Cave-in (157.5°)
+    ((0.500, 0.950), ROUND),  # Peak 5 (180°)
+    ((0.378, 0.796), ROUND),  # Cave-in (202.5°)
+    ((0.182, 0.818), ROUND),  # Peak 6 (225°)
+    ((0.204, 0.622), ROUND),  # Cave-in (247.5°)
+    ((0.050, 0.500), ROUND),  # Peak 7 (270°)
+    ((0.204, 0.378), ROUND),  # Cave-in (292.5°)
+    ((0.182, 0.182), ROUND),  # Peak 8 (315°)
+    ((0.378, 0.204), ROUND),  # Cave-in (337.5°)
 ]
 
 cookie_12 = [
-    ((0.500, 0.050), SMOOTH),  # 0° Peak
-    ((0.593, 0.152), VALLEY),  # 15° Valley
-    ((0.725, 0.110), SMOOTH),  # 30° Peak
-    ((0.755, 0.245), VALLEY),  # 45° Valley
-    ((0.890, 0.275), SMOOTH),  # 60° Peak
-    ((0.848, 0.407), VALLEY),  # 75° Valley
-    ((0.950, 0.500), SMOOTH),  # 90° Peak
-    ((0.848, 0.593), VALLEY),  # 105° Valley
-    ((0.890, 0.725), SMOOTH),  # 120° Peak
-    ((0.755, 0.755), VALLEY),  # 135° Valley
-    ((0.725, 0.890), SMOOTH),  # 150° Peak
-    ((0.593, 0.848), VALLEY),  # 165° Valley
-    ((0.500, 0.950), SMOOTH),  # 180° Peak
-    ((0.407, 0.848), VALLEY),  # 195° Valley
-    ((0.275, 0.890), SMOOTH),  # 210° Peak
-    ((0.245, 0.755), VALLEY),  # 225° Valley
-    ((0.110, 0.725), SMOOTH),  # 240° Peak
-    ((0.152, 0.593), VALLEY),  # 255° Valley
-    ((0.050, 0.500), SMOOTH),  # 270° Peak
-    ((0.152, 0.407), VALLEY),  # 285° Valley
-    ((0.110, 0.275), SMOOTH),  # 300° Peak
-    ((0.245, 0.245), VALLEY),  # 315° Valley
-    ((0.275, 0.110), SMOOTH),  # 330° Peak
-    ((0.407, 0.152), VALLEY),  # 345° Valley
+    ((0.500, 0.050), ROUND),  # 0° Peak
+    ((0.593, 0.152), ROUND),  # 15° Valley
+    ((0.725, 0.110), ROUND),  # 30° Peak
+    ((0.755, 0.245), ROUND),  # 45° Valley
+    ((0.890, 0.275), ROUND),  # 60° Peak
+    ((0.848, 0.407), ROUND),  # 75° Valley
+    ((0.950, 0.500), ROUND),  # 90° Peak
+    ((0.848, 0.593), ROUND),  # 105° Valley
+    ((0.890, 0.725), ROUND),  # 120° Peak
+    ((0.755, 0.755), ROUND),  # 135° Valley
+    ((0.725, 0.890), ROUND),  # 150° Peak
+    ((0.593, 0.848), ROUND),  # 165° Valley
+    ((0.500, 0.950), ROUND),  # 180° Peak
+    ((0.407, 0.848), ROUND),  # 195° Valley
+    ((0.275, 0.890), ROUND),  # 210° Peak
+    ((0.245, 0.755), ROUND),  # 225° Valley
+    ((0.110, 0.725), ROUND),  # 240° Peak
+    ((0.152, 0.593), ROUND),  # 255° Valley
+    ((0.050, 0.500), ROUND),  # 270° Peak
+    ((0.152, 0.407), ROUND),  # 285° Valley
+    ((0.110, 0.275), ROUND),  # 300° Peak
+    ((0.245, 0.245), ROUND),  # 315° Valley
+    ((0.275, 0.110), ROUND),  # 330° Peak
+    ((0.407, 0.152), ROUND),  # 345° Valley
 ]
 
 GHOST_ROUNDING = CornerRounding(radius=0.125)
@@ -257,21 +257,21 @@ leaf_clover_4 = [
 ]
 
 leaf_clover_8 = [
-    ((0.500, 0.050), SMOOTH),  # 0.0° Peak
+    ((0.500, 0.050), ROUND),  # 0.0° Peak
     ((0.638, 0.167), SHARP),   # 22.5° Valley
-    ((0.818, 0.182), SMOOTH),  # 45.0° Peak
+    ((0.818, 0.182), ROUND),  # 45.0° Peak
     ((0.833, 0.362), SHARP),   # 67.5° Valley
-    ((0.950, 0.500), SMOOTH),  # 90.0° Peak
+    ((0.950, 0.500), ROUND),  # 90.0° Peak
     ((0.833, 0.638), SHARP),   # 112.5° Valley
-    ((0.818, 0.818), SMOOTH),  # 135.0° Peak
+    ((0.818, 0.818), ROUND),  # 135.0° Peak
     ((0.638, 0.833), SHARP),   # 157.5° Valley
-    ((0.500, 0.950), SMOOTH),  # 180.0° Peak
+    ((0.500, 0.950), ROUND),  # 180.0° Peak
     ((0.362, 0.833), SHARP),   # 202.5° Valley
-    ((0.182, 0.818), SMOOTH),  # 225.0° Peak
+    ((0.182, 0.818), ROUND),  # 225.0° Peak
     ((0.167, 0.638), SHARP),   # 247.5° Valley
-    ((0.050, 0.500), SMOOTH),  # 270.0° Peak
+    ((0.050, 0.500), ROUND),  # 270.0° Peak
     ((0.167, 0.362), SHARP),   # 292.5° Valley
-    ((0.182, 0.182), SMOOTH),  # 315.0° Peak
+    ((0.182, 0.182), ROUND),  # 315.0° Peak
     ((0.362, 0.167), SHARP),   # 337.5° Valley
 ]
 
@@ -432,7 +432,7 @@ organic_blob = [
     ((0.10, 0.40), DIAMOND_ROUNDING),
 ]
 
-FLOWER_ROUNDING = CornerRounding(radius=0.1, smoothing=1.0)
+FLOWER_ROUNDING = CornerRounding(radius=0.1, smoothing=0.2)
 flower = [
     ((0.340, 0.100), FLOWER_ROUNDING),  # 0° Peak
     ((0.660, 0.100), FLOWER_ROUNDING),  # 0° Peak
@@ -467,7 +467,7 @@ flower = [
     ((0.423, 0.315), SHARP),            # 337.5° Cave-in
 ]
 
-FAN_ROUNDING = CornerRounding(radius=0.1, smoothing=1.0)
+FAN_ROUNDING = CornerRounding(radius=0.1, smoothing=0.2)
 fan_16_sided = [
     ((0.450, 0.000), FAN_ROUNDING),
     ((0.550, 0.000), FAN_ROUNDING),
@@ -530,7 +530,7 @@ fan_16_sided = [
 
 
 
-# FLOWER_ROUNDING = CornerRounding(radius=0.1, smoothing=1.0)
+# FLOWER_ROUNDING = CornerRounding(radius=0.1, smoothing=0.2)
 # fan_8_sided= [
 #     ((0.400, 0.000), FLOWER_ROUNDING),  # 0° Peak
 #     ((0.600, 0.000), FLOWER_ROUNDING),  # 0° Peak

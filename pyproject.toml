@@ -10,7 +10,7 @@ authors = [
 ]
 description = "Expressive shape morphing and animations"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 keywords = [
     "geometry",
     "bezier",
@@ -27,7 +27,6 @@ classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -44,3 +43,10 @@ Homepage = "https://github.com/amansxcalibur/expressive-shapes"
 Source = "https://github.com/amansxcalibur/expressive-shapes"
 Issues = "https://github.com/amansxcalibur/expressive-shapes/issues"
 Changelog = "https://github.com/amansxcalibur/expressive-shapes/blob/main/CHANGELOG.md"
+
+[tool.ruff.lint]
+ignore = ["I001"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
