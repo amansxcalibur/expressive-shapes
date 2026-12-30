@@ -12,16 +12,17 @@ _TINY = 1e-9  # share of the perimeter that counts as nothing
 @dataclass
 class CornerRounding:
     """
-    radius: how deep the corner is cut, same as an arc of this radius
-    smoothing: 0 is a plain arc, 1 eases the whole way (a square becomes a squircle)
+    Defines how a corner is rounded.
+
+    Attributes:
+        radius: The radius of the corner's circular arc before smoothing. Corners
+            that don't fit are made smaller.
+        smoothing: Controls the transition from a circular arc (0) to a
+            fully eased corner (1), producing a squircle-like shape.
     """
 
     radius: float = 0.0
     smoothing: float = 0.0
-
-    @classmethod
-    def UNROUNDED(cls):
-        return cls(0.0, 0.0)
 
 
 def round_corners(

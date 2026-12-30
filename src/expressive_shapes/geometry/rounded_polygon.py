@@ -1,74 +1,54 @@
-from dataclasses import dataclass
+from itertools import pairwise
 
-from .bezier_geometry import Point, Cubic
-from .corner_rounding import CornerRounding, round_corners
+from .bezier_geometry import Cubic, Point
+from .corner_rounding import round_corners
 
-
-@dataclass
-class Feature:
-    """Represents a segment of the polygon (either a Corner or an Edge)"""
-
-    curves: list[Cubic]
-    type: str  # "corner" or "edge"
-    is_convex: bool = True
-
-    # to make it hashable for set()
-    def __hash__(self):
-        return id(self)
-
-    def __eq__(self, other):
-        return self is other
+_CENTER_SAMPLES = 16
 
 
 class RoundedPolygon:
-    def __init__(self, features: list[Feature], center_x: float, center_y: float):
-        self.features = features
-        self.center_x = center_x
-        self.center_y = center_y
+    """
+    A polygon with rounded corners.
 
-    @classmethod
-    def create(
-        cls,
-        vertices: list[float],
-        rounding: CornerRounding = CornerRounding.UNROUNDED(),
-        per_vertex_rounding: list[CornerRounding] | None = None,
-        center_x: float | None = None,
-        center_y: float | None = None,
-    ) -> "RoundedPolygon":
+    Args:
+        points: The corners in order, each as ((x, y), CornerRounding).
+    """
 
-        n_floats = len(vertices)
-        if n_floats < 6 or n_floats % 2 != 0:
-            raise ValueError("Vertices must be even and at least 6 (3 points).")
+    def __init__(self, points):
+        vertices, roundings = [], []
+        for (x, y), rounding in points:
+            vertices.append(Point(x, y))
+            roundings.append(rounding)
+        if len(vertices) < 3:
+            raise ValueError("a polygon needs at least 3 points")
 
-        n = n_floats // 2  # number of polygon vertices
-        if per_vertex_rounding and len(per_vertex_rounding) != n:
-            raise ValueError("per_vertex_rounding size must match number of vertices.")
-
-        points = [Point(vertices[2 * i], vertices[2 * i + 1]) for i in range(n)]
-        corners = round_corners(points, per_vertex_rounding or [rounding] * n)
-
-        # each corner is followed by the straight edge that leads to the next one
-        features = []
-        for i, (curves, is_convex) in enumerate(corners):
-            features.append(Feature(curves=curves, type="corner", is_convex=is_convex))
+        # (curves, is_convex) for each corner, and the edge that follows it
+        self._corners = round_corners(vertices, roundings)
+        self._edges = []
+        for i, (curves, _) in enumerate(self._corners):
             start = curves[-1].p3
-            end = corners[(i + 1) % n][0][0].p0
-            edge_line = Cubic.straight_line(start.x, start.y, end.x, end.y)
-            features.append(Feature(curves=[edge_line], type="edge"))
+            end = self._corners[(i + 1) % len(vertices)][0][0].p0
+            self._edges.append(Cubic(start, start, end, end))
 
-        if center_x is None or center_y is None:
-            center_x, center_y = cls._calculate_center(vertices)
+    def get_cubics(self) -> list[Cubic]:
+        """Return the outline as a closed loop of cubics."""
+        cubics = []
+        for (curves, _), edge in zip(self._corners, self._edges):
+            cubics += [*curves, edge]
+        return cubics
 
-        return cls(features, center_x, center_y)
-
-    @staticmethod
-    def _calculate_center(vertices: list[float]) -> tuple[float, float]:
-        # arithmetic mean of all vertices
-        n = len(vertices) // 2
-        return (sum(vertices[0::2]) / n, sum(vertices[1::2]) / n)
-
-    def get_all_curves(self) -> list[Cubic]:
-        return [curve for f in self.features for curve in f.curves]
-
-    def get_all_features(self) -> list[Feature]:
-        return self.features
+    def get_center(self) -> Point:
+        """Return the center of the shape's area."""
+        points = [
+            cubic.point_at(i / _CENTER_SAMPLES)
+            for cubic in self.get_cubics()
+            for i in range(_CENTER_SAMPLES)
+        ]
+        origin = points[0]
+        area, center = 0.0, Point(0.0, 0.0)
+        for point, following in pairwise([*points, origin]):
+            u, v = point - origin, following - origin
+            cross = u.x * v.y - u.y * v.x
+            area += cross
+            center += (u + v) * cross
+        return origin + center / (3 * area) if area else origin

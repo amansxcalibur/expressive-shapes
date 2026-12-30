@@ -2,21 +2,15 @@ import math
 import cairo
 from pathlib import Path
 
-from expressive_shapes.geometry.rounded_polygon import RoundedPolygon
-from expressive_shapes.shapes.shape_presets import (
+from expressive_shapes import RoundedPolygon
+from expressive_shapes.shapes import (
     star,
-    clover_flower,
     organic_blob,
-    puffy_square,
     pill,
     shield,
-    concave_rectangle,
     cookie_12,
     cookie_8,
     fan,
-    apple,
-    t_apple,
-    t_fan,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -26,22 +20,17 @@ OUTPUT_DIR = BASE_DIR / "outputs"
 def draw_material_shape(unit_data, filename="shape.png", size=1000, margin=0):
     draw_area = size - (margin * 2)
 
-    verts = []
-    per_vertex = []
-    for (ux, uy), rounding_preset in unit_data:
-        sx = margin + (ux * draw_area)
-        sy = margin + (uy * draw_area)
-        verts.extend([sx, sy])
-        per_vertex.append(rounding_preset)
+    points = [
+        ((margin + ux * draw_area, margin + uy * draw_area), rounding)
+        for (ux, uy), rounding in unit_data
+    ]
 
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     ctx = cairo.Context(surface)
     ctx.set_source_rgb(0, 0, 0)  # black BG
     ctx.paint()
 
-    poly = RoundedPolygon.create(vertices=verts, per_vertex_rounding=per_vertex)
-
-    curves = poly.get_all_curves()
+    curves = RoundedPolygon(points).get_cubics()
     if curves:
         ctx.move_to(curves[0].p0.x, curves[0].p0.y)
         for c in curves:
@@ -80,8 +69,7 @@ def draw_material_shape(unit_data, filename="shape.png", size=1000, margin=0):
         ctx.stroke()
 
     ctx.set_source_rgb(1.0, 0.0, 0.5)  # Material Pink
-    for i in range(0, len(verts), 2):
-        vx, vy = verts[i], verts[i + 1]
+    for (vx, vy), _ in points:
         ctx.arc(vx, vy, dot_radius + 2, 0, 2 * math.pi)
         ctx.fill()
 
@@ -94,15 +82,9 @@ if __name__ == "__main__":
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     draw_material_shape(star, "star.png")
-    draw_material_shape(clover_flower, "clover.png")
     draw_material_shape(organic_blob, "blob.png")
-    draw_material_shape(puffy_square, "squircle.png")
     draw_material_shape(pill, "pill.png")
     draw_material_shape(shield, "shield.png")
-    draw_material_shape(concave_rectangle, "concave_rectangle.png")
     draw_material_shape(cookie_12, "cookie_12.png")
     draw_material_shape(cookie_8, "cookie_8.png")
     draw_material_shape(fan, "fan.png")
-    draw_material_shape(apple, "apple.png")
-    draw_material_shape(t_fan, "t_fan.png")
-    draw_material_shape(t_apple, "t_apple.png")

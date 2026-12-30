@@ -1,30 +1,13 @@
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 
-__version__ = version("expressive-shapes")
-
-DEBUG = False
-
-from .geometry.bezier_geometry import Point, Cubic
+from .morph.morph import Morph
+from .geometry.bezier_geometry import Cubic, Point
+from .geometry.rounded_polygon import RoundedPolygon
 from .geometry.corner_rounding import CornerRounding
-from .geometry.rounded_polygon import RoundedPolygon, Feature
-from .geometry.polygon_measure import (
-    MeasuredPolygon,
-    MeasuredCubic,
-    DoubleMapper,
-)
-from .morph.bezier_morph import Morph
 
-__all__ = [
-    "DEBUG",
-    # geometry
-    "Point",
-    "Cubic",
-    "CornerRounding",
-    "RoundedPolygon",
-    "Feature",
-    "MeasuredPolygon",
-    "MeasuredCubic",
-    "DoubleMapper",
-    # morph
-    "Morph",
-]
+try:
+    __version__ = version("expressive-shapes")
+except PackageNotFoundError:  # running from a checkout
+    __version__ = "0+unknown"
+
+__all__ = ["CornerRounding", "Cubic", "Morph", "Point", "RoundedPolygon"]

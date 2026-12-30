@@ -1,20 +1,21 @@
 import cairo
 import threading
 
-from expressive_shapes.morph.bezier_morph import Morph
-from expressive_shapes.geometry.rounded_polygon import RoundedPolygon
-from expressive_shapes.shapes.shape_presets import (
+from expressive_shapes import Morph, RoundedPolygon
+from expressive_shapes.shapes import (
     fan,
     gem,
     bun,
     pill,
-    star,
     oval,
     arch,
     boom,
+    star,
     heart,
     arrow,
     sunny,
+    burst,
+    puffy,
     flower,
     shield,
     circle,
@@ -25,14 +26,18 @@ from expressive_shapes.shapes.shape_presets import (
     pentagon,
     cookie_4,
     cookie_8,
+    cookie_6,
+    cookie_7,
+    cookie_9,
     clamshell,
     ghost_ish,
     cookie_12,
+    soft_boom,
     very_sunny,
     semicircle,
+    soft_burst,
     pixel_circle,
     organic_blob,
-    fan_16_sided,
     leaf_clover_4,
     leaf_clover_8,
     puffy_diamond,
@@ -42,7 +47,7 @@ from expressive_shapes.shapes.shape_presets import (
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Gdk
+from gi.repository import Gtk, GLib
 
 
 class BezierShapeMorph(Gtk.DrawingArea):
@@ -55,10 +60,10 @@ class BezierShapeMorph(Gtk.DrawingArea):
         self.direction = 1
         self.step_once = False
 
-        poly_start = self.create_rounded_polygon(square)
-        poly_end = self.create_rounded_polygon(fan)
+        poly_start = RoundedPolygon(square)
+        poly_end = RoundedPolygon(fan)
 
-        self.mappings = Morph.match(poly_start, poly_end)
+        self.morph = Morph(poly_start, poly_end)
 
         self.connect("draw", self.on_draw)
 
@@ -105,7 +110,7 @@ class BezierShapeMorph(Gtk.DrawingArea):
         scale_factor = side
         ctx.scale(scale_factor, scale_factor)
 
-        curves = Morph.as_cubics(self.mappings, self.alpha)
+        curves = self.morph.get_cubics(self.alpha)
 
         if not curves:
             return False
@@ -158,17 +163,10 @@ class BezierShapeMorph(Gtk.DrawingArea):
 
         return False
 
-    def create_rounded_polygon(self, unit_data):
-        verts = []
-        per_vertex = []
-        for (ux, uy), rounding_preset in unit_data:
-            verts.extend([ux, uy])
-            per_vertex.append(rounding_preset)
-
-        return RoundedPolygon.create(vertices=verts, per_vertex_rounding=per_vertex)
-
 
 class AnimateShapeMorph(Gtk.DrawingArea):
+    """Cycles through every preset."""
+
     def __init__(self):
         super().__init__()
         self.set_hexpand(True)
@@ -192,11 +190,17 @@ class AnimateShapeMorph(Gtk.DrawingArea):
             very_sunny,
             sunny,
             cookie_4,
-            cookie_8,
+            cookie_6,
+            cookie_7,
+            cookie_9,
             cookie_12,
             leaf_clover_4,
             leaf_clover_8,
+            burst,
+            soft_burst,
             boom,
+            soft_boom,
+            puffy,
             puffy_diamond,
             flower,
             ghost_ish,
@@ -204,6 +208,8 @@ class AnimateShapeMorph(Gtk.DrawingArea):
             pixel_triangle,
             bun,
             heart,
+            star,
+            cookie_8,
             organic_blob,
             shield,
         ]
@@ -223,10 +229,10 @@ class AnimateShapeMorph(Gtk.DrawingArea):
     def _prepare_next_morph(self):
         next_idx = (self.current_idx + 1) % len(self.presets)
 
-        poly_start = self.create_rounded_polygon(self.presets[self.current_idx])
-        poly_end = self.create_rounded_polygon(self.presets[next_idx])
+        poly_start = RoundedPolygon(self.presets[self.current_idx])
+        poly_end = RoundedPolygon(self.presets[next_idx])
 
-        self.mappings = Morph.match(poly_start, poly_end)
+        self.morph = Morph(poly_start, poly_end)
 
     @staticmethod
     def _cubic_bezier(x1, y1, x2, y2):
@@ -310,7 +316,7 @@ class AnimateShapeMorph(Gtk.DrawingArea):
 
         alpha = self.material_easing(self.progress)
 
-        curves = Morph.as_cubics(self.mappings, alpha)
+        curves = self.morph.get_cubics(alpha)
         if not curves:
             return False
 
@@ -328,12 +334,3 @@ class AnimateShapeMorph(Gtk.DrawingArea):
         ctx.fill()
 
         return False
-
-    def create_rounded_polygon(self, unit_data):
-        verts = []
-        per_vertex = []
-        for (ux, uy), rounding_preset in unit_data:
-            verts.extend([ux, uy])
-            per_vertex.append(rounding_preset)
-
-        return RoundedPolygon.create(vertices=verts, per_vertex_rounding=per_vertex)
