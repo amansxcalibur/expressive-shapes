@@ -1,9 +1,10 @@
 from itertools import pairwise
 
-from .bezier_geometry import Cubic, Point
+from .bezier_geometry import Cubic, Point, get_weights, to_complex
 from .corner_rounding import round_corners
 
 _CENTER_SAMPLES = 16
+_CENTER_WEIGHTS = [get_weights(i / _CENTER_SAMPLES) for i in range(_CENTER_SAMPLES + 1)]
 
 
 class RoundedPolygon:
@@ -39,16 +40,21 @@ class RoundedPolygon:
 
     def get_center(self) -> Point:
         """Return the center of the shape's area."""
-        points = [
-            cubic.point_at(i / _CENTER_SAMPLES)
-            for cubic in self.get_cubics()
-            for i in range(_CENTER_SAMPLES)
-        ]
+        points = []
+        for curves, _ in self._corners:
+            for c in curves:
+                p0, p1, p2, p3 = to_complex(c)
+                points += [
+                    p0 * w0 + p1 * w1 + p2 * w2 + p3 * w3
+                    for w0, w1, w2, w3 in _CENTER_WEIGHTS
+                ]
         origin = points[0]
-        area, center = 0.0, Point(0.0, 0.0)
+        area, center = 0.0, 0j
         for point, following in pairwise([*points, origin]):
             u, v = point - origin, following - origin
-            cross = u.x * v.y - u.y * v.x
+            cross = (u.conjugate() * v).imag
             area += cross
             center += (u + v) * cross
-        return origin + center / (3 * area) if area else origin
+        if area:
+            origin += center / (3 * area)
+        return Point(origin.real, origin.imag)

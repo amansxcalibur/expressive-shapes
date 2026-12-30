@@ -3,8 +3,8 @@
 import math
 import unittest
 
-from expressive_shapes import CornerRounding, Morph, Point, RoundedPolygon
-from expressive_shapes.morph.twist import get_mover
+from expressive_shapes import CornerRounding, Morph, RoundedPolygon
+from expressive_shapes.morph.twist import get_motion
 
 SQUARE = [(-0.4, -0.4), (0.4, -0.4), (0.4, 0.4), (-0.4, 0.4)]
 
@@ -13,6 +13,11 @@ def polygon(points, degrees=0.0, dx=0.0):
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
     turned = [(c * x - s * y + dx, s * x + c * y) for x, y in points]
     return RoundedPolygon([(p, CornerRounding(0.1)) for p in turned])
+
+
+def move(p, q, centers, progress, twist):
+    w_start, w_end, offset = get_motion(centers, progress, twist)
+    return w_start * p + w_end * q + offset
 
 
 def area(curves):
@@ -40,20 +45,19 @@ class TwistTest(unittest.TestCase):
             self.assertAlmostEqual(area(turning.get_cubics(t)), full, places=5)
 
     def test_ends_do_not_depend_on_twist(self):
-        p, q, centers = Point(0.3, 0.1), Point(-0.2, 0.7), (0.1 + 0.2j, 0.5 - 0.1j)
+        p, q, centers = 0.3 + 0.1j, -0.2 + 0.7j, (0.1 + 0.2j, 0.5 - 0.1j)
         for twist in (-3.0, 0.0, 0.5, 3.0):
             for t, end in ((0.0, p), (1.0, q)):
-                moved = get_mover(centers, t, twist)(p, q)
-                self.assertLess(moved.dist_to(end), 1e-9)
+                self.assertLess(abs(move(p, q, centers, t, twist) - end), 1e-9)
 
     def test_full_turn_is_rejected(self):
         with self.assertRaises(ValueError):
             Morph(polygon(SQUARE), polygon(SQUARE), twist=-2 * math.pi)
 
     def test_tiny_twist_meets_straight_path(self):
-        p, q, centers = Point(0.3, 0.1), Point(-0.2, 0.7), (0.1 + 0.2j, 0.5 - 0.1j)
-        straight, tiny = (get_mover(centers, 0.3, x)(p, q) for x in (0.0, 1.1e-4))
-        self.assertLess(straight.dist_to(tiny), 1e-4)
+        p, q, centers = 0.3 + 0.1j, -0.2 + 0.7j, (0.1 + 0.2j, 0.5 - 0.1j)
+        straight, tiny = (move(p, q, centers, 0.3, x) for x in (0.0, 1.1e-4))
+        self.assertLess(abs(straight - tiny), 1e-4)
 
     def test_centre_moves_straight(self):
         mid = Morph(polygon(SQUARE), polygon(SQUARE, 40, dx=0.2)).get_cubics(0.5)

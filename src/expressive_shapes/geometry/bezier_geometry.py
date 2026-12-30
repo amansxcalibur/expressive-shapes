@@ -58,10 +58,19 @@ class Cubic:
 
     def point_at(self, t: float) -> Point:
         """Return the point on the cubic at t, where t is in [0, 1]."""
-        u = 1 - t
-        return (
-            self.p0 * u**3
-            + self.p1 * (3 * u * u * t)
-            + self.p2 * (3 * u * t * t)
-            + self.p3 * t**3
-        )
+        a, b, c, d = get_weights(t)
+        return self.p0 * a + self.p1 * b + self.p2 * c + self.p3 * d
+
+
+def to_complex(c: Cubic) -> tuple[complex, complex, complex, complex]:
+    return (
+        complex(c.p0.x, c.p0.y),
+        complex(c.p1.x, c.p1.y),
+        complex(c.p2.x, c.p2.y),
+        complex(c.p3.x, c.p3.y),
+    )
+
+
+def get_weights(t: float) -> tuple[float, float, float, float]:
+    u = 1 - t
+    return u**3, 3 * u * u * t, 3 * u * t * t, t**3

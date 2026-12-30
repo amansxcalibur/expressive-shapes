@@ -2,21 +2,28 @@ from __future__ import annotations
 
 import math
 import cmath
+from bisect import bisect_left
 from dataclasses import dataclass
+from functools import cached_property
 
-from ..geometry.bezier_geometry import Cubic, Point
+from ..geometry.bezier_geometry import Cubic, Point, get_weights, to_complex
 from ..geometry.rounded_polygon import RoundedPolygon
-from .twist import fit_twist, get_centers, get_mover
+from .twist import fit_twist, get_motion
 
 _MIN_LENGTH = 1e-5  # shorter curves count as points
 _SAME_CUT = 1e-4
 _SMOOTH_DEGREES = 3.0
 _LENGTH_SAMPLES = 16
+_SAMPLE_WEIGHTS = [
+    get_weights(i / _LENGTH_SAMPLES) for i in range(1, _LENGTH_SAMPLES + 1)
+]
 
 _MAX_MATCH_DISTANCE = 0.5  # share of the shapes' size
 _TURN_STEPS = 24
 _TURN_CANDIDATES = 4
 _TURN_PENALTY = 0.02  # a bigger turn has to match this much better
+
+_Curve = tuple[complex, complex, complex, complex]
 
 
 class Morph:
@@ -41,42 +48,33 @@ class Morph:
             raise ValueError("twist must be less than a full turn (2 * pi)")
 
         self._pairs = _build_pairs(start, end, twist)
-        self._twist = fit_twist(self._pairs) if twist is None else twist
-        self._centers = get_centers(self._pairs) if self._pairs else (0j, 0j)
-        self._smooth_joints = self._find_smooth_joints()
+        fitted, self._centers = fit_twist(self._pairs)
+        self._twist = fitted if twist is None else twist
+        self._smooth_joints = _get_smooth_joints(self._pairs)
 
     def get_cubics(self, progress: float) -> list[Cubic]:
         """Return the outline at progress, where progress is in [0, 1]."""
-        move = get_mover(self._centers, progress, self._twist)
-        curves = [
-            Cubic(
-                move(a.p0, b.p0), move(a.p1, b.p1), move(a.p2, b.p2), move(a.p3, b.p3)
-            )
-            for a, b in self._pairs
-        ]
-        n = len(curves)
-        for i in range(n):
-            following = curves[(i + 1) % n]
-            curves[(i + 1) % n] = Cubic(
-                curves[i].p3, following.p1, following.p2, following.p3
-            )
+        if not self._pairs:
+            return []
+        w_start, w_end, offset = get_motion(self._centers, progress, self._twist)
+        leaving, arriving, ends = [], [], []
+        for (_, a1, a2, a3), (_, b1, b2, b3) in self._pairs:
+            leaving.append(w_start * a1 + w_end * b1 + offset)
+            arriving.append(w_start * a2 + w_end * b2 + offset)
+            ends.append(w_start * a3 + w_end * b3 + offset)
         for i in self._smooth_joints:
-            _align_handles(curves, i, (i + 1) % n)
-        return curves
+            _align_handles(leaving, arriving, ends, i)
 
-    def _find_smooth_joints(self) -> list[int]:
-        starts = [a for a, _ in self._pairs]
-        ends = [b for _, b in self._pairs]
+        joints = [_to_point(z) for z in ends]
         return [
-            i
-            for i in range(len(self._pairs))
-            if _is_smooth_at(starts, i) and _is_smooth_at(ends, i)
+            Cubic(joints[i - 1], _to_point(p1), _to_point(p2), joints[i])
+            for i, (p1, p2) in enumerate(zip(leaving, arriving))
         ]
 
 
 def _build_pairs(
     start: RoundedPolygon, end: RoundedPolygon, twist: float | None
-) -> list[tuple[Cubic, Cubic]]:
+) -> list[tuple[_Curve, _Curve]]:
     corners_a, corners_b = _get_corners(start), _get_corners(end)
     max_distance = _MAX_MATCH_DISTANCE * _get_size(start, end)
     if twist is None:
@@ -85,10 +83,10 @@ def _build_pairs(
         matches = _match_corners(corners_a, corners_b, max_distance, twist)
 
     if not matches:
-        xs = _clean(start.get_cubics())
-        ys = _start_nearest(_clean(end.get_cubics()), xs)
-        anchor_x = xs[0].p0 if xs else Point(0.0, 0.0)
-        anchor_y = ys[0].p0 if ys else Point(0.0, 0.0)
+        xs = _clean([to_complex(c) for c in start.get_cubics()])
+        ys = _start_nearest(_clean([to_complex(c) for c in end.get_cubics()]), xs)
+        anchor_x = xs[0][0] if xs else 0j
+        anchor_y = ys[0][0] if ys else 0j
         return _pair_curves(xs, ys, anchor_x, anchor_y)
 
     pairs = []
@@ -105,30 +103,39 @@ def _build_pairs(
 
 @dataclass
 class _Corner:
-    curves: list[Cubic]
-    before_apex: list[Cubic]
-    after_apex: list[Cubic]
-    edge: Cubic
-    apex: Point
+    curves: list[_Curve]
+    before_apex: list[_Curve]
+    after_apex: list[_Curve]
+    edge: _Curve
+    apex: complex
     is_convex: bool
 
 
 def _get_corners(polygon: RoundedPolygon) -> list[_Corner]:
     corners = []
-    for (curves, is_convex), edge in zip(polygon._corners, polygon._edges):
+    for (cubics, is_convex), edge in zip(polygon._corners, polygon._edges):
+        curves = [to_complex(c) for c in cubics]
         mid = len(curves) // 2
-        first_half, second_half = curves[mid].split(0.5)
+        first_half, second_half = _split(curves[mid], 0.5)
         corners.append(
             _Corner(
                 curves=curves,
                 before_apex=[*curves[:mid], first_half],
                 after_apex=[second_half, *curves[mid + 1 :]],
-                edge=edge,
-                apex=first_half.p3,
+                edge=to_complex(edge),
+                apex=first_half[3],
                 is_convex=is_convex,
             )
         )
     return corners
+
+
+def _split(curve: _Curve, t: float) -> tuple[_Curve, _Curve]:
+    p0, p1, p2, p3 = curve
+    p01, p12, p23 = p0 + (p1 - p0) * t, p1 + (p2 - p1) * t, p2 + (p3 - p2) * t
+    p012, p123 = p01 + (p12 - p01) * t, p12 + (p23 - p12) * t
+    middle = p012 + (p123 - p012) * t
+    return (p0, p01, p012, middle), (middle, p123, p23, p3)
 
 
 def _get_size(*polygons: RoundedPolygon) -> float:
@@ -142,55 +149,59 @@ def _get_size(*polygons: RoundedPolygon) -> float:
 def _match_best_turn(
     a: list[_Corner], b: list[_Corner], max_distance: float
 ) -> list[tuple[int, int]]:
-    za, zb = _get_apexes(a), _get_apexes(b)
+    za, zb = [c.apex for c in a], [c.apex for c in b]
     center_a, center_b = sum(za) / len(za), sum(zb) / len(zb)
     limit = max_distance**2
     perfect = limit * min(len(a), len(b))
 
+    apexes_by_kind = {
+        kind: [w for w, c in zip(zb, b) if c.is_convex == kind]
+        for kind in (True, False)
+    }
+
     def get_rough_score(angle: float) -> float:
         total = 0.0
         for z, corner in zip(_turn_onto(za, zb, angle), a):
-            total += max(
-                (
-                    limit - abs(z - w) ** 2
-                    for w, c in zip(zb, b)
-                    if c.is_convex == corner.is_convex
-                ),
-                default=0.0,
-            )
+            apexes = apexes_by_kind[corner.is_convex]
+            if apexes:
+                total += limit - min([abs(z - w) for w in apexes]) ** 2
         return total / (limit * len(a)) - _TURN_PENALTY * angle**2
 
     best_score, best_pairs = _align_corners(a, b, max_distance, za)
     best_score /= perfect
+    fitted_angles = set()
 
     angles = [
         2 * math.pi * k / _TURN_STEPS - math.pi for k in range(1, _TURN_STEPS + 1)
     ]
     for angle in sorted(angles, key=get_rough_score, reverse=True)[:_TURN_CANDIDATES]:
-        for _ in range(2):  # second round uses the turn the first one found
+        for is_last in (False, True):  # second round uses the turn the first one found
+            penalty = _TURN_PENALTY * angle**2
+            needed = (best_score + penalty) * perfect if is_last else 0.0
             apexes = _turn_onto(za, zb, angle)
-            score, pairs = _align_corners(a, b, max_distance, apexes)
-            score = score / perfect - _TURN_PENALTY * angle**2
+            score, pairs = _align_corners(a, b, max_distance, apexes, needed)
+            score = score / perfect - penalty
             if score > best_score + 1e-9:
                 best_score, best_pairs = score, pairs
+            if is_last:
+                break
             fit = sum(
                 (zb[j] - center_b) * (za[i] - center_a).conjugate() for i, j in pairs
             )
             if abs(fit) < 1e-12:
                 break
             angle = cmath.phase(fit)
+            if angle in fitted_angles:
+                break
+            fitted_angles.add(angle)
     return best_pairs
 
 
 def _match_corners(
     a: list[_Corner], b: list[_Corner], max_distance: float, twist: float
 ) -> list[tuple[int, int]]:
-    apexes = _turn_onto(_get_apexes(a), _get_apexes(b), twist)
+    apexes = _turn_onto([c.apex for c in a], [c.apex for c in b], twist)
     return _align_corners(a, b, max_distance, apexes)[1]
-
-
-def _get_apexes(corners: list[_Corner]) -> list[complex]:
-    return [complex(c.apex.x, c.apex.y) for c in corners]
 
 
 def _turn_onto(za: list[complex], zb: list[complex], angle: float) -> list[complex]:
@@ -201,58 +212,87 @@ def _turn_onto(za: list[complex], zb: list[complex], angle: float) -> list[compl
 
 
 def _align_corners(
-    a: list[_Corner], b: list[_Corner], max_distance: float, apexes: list[complex]
+    a: list[_Corner],
+    b: list[_Corner],
+    max_distance: float,
+    apexes: list[complex],
+    needed: float = 0.0,
 ) -> tuple[float, list[tuple[int, int]]]:
-    # sequence alignment, once for every corner of b it could start from
-    n, m = len(a), len(b)
+    # sequence alignment, from whichever corner of b scores best. Gives up below needed
+    m = len(b)
     limit = max_distance**2
-    scores = []
-    for ca, apex in zip(a, apexes):
-        row = []
-        for cb in b:
-            dx, dy = apex.real - cb.apex.x, apex.imag - cb.apex.y
-            is_same_kind = ca.is_convex == cb.is_convex
-            row.append(limit - (dx * dx + dy * dy) if is_same_kind else -1.0)
-        scores.append(row)
+    targets = [(j, c.apex.real, c.apex.imag, c.is_convex) for j, c in enumerate(b)]
+    near = []  # for each corner of a, the corners of b it could match, twice around
+    for corner, apex in zip(a, apexes):
+        x, y, is_convex = apex.real, apex.imag, corner.is_convex
+        row = [
+            (j, score)
+            for j, bx, by, kind in targets
+            if kind == is_convex
+            and (score := limit - ((x - bx) * (x - bx) + (y - by) * (y - by))) > 0.0
+        ]
+        near.append(row + [(j + m, score) for j, score in row])
 
-    best_score, best_pairs = 0.0, []
+    best_score, best_shift, best_table = 0.0, 0, []
+    bounds = [math.inf] * m  # the most each shift could score
     for shift in range(m):
-        totals = [[0.0] * (m + 1) for _ in range(n + 1)]
-        moves = [[""] * (m + 1) for _ in range(n + 1)]
-        for i in range(1, n + 1):
-            row, above = totals[i], totals[i - 1]
-            for j in range(1, m + 1):
-                best, move = above[j], "skip a"
-                if row[j - 1] > best:
-                    best, move = row[j - 1], "skip b"
-                score = scores[i - 1][(j - 1 + shift) % m]
-                if score > 0.0 and above[j - 1] + score > best:
-                    best, move = above[j - 1] + score, "match"
-                row[j], moves[i][j] = best, move
+        if bounds[shift] <= best_score or bounds[shift] < needed:
+            continue
+        table = _get_totals(near, shift, 2 * m - 1)
+        totals = table[-1]
+        if totals[m] > best_score:
+            best_score, best_shift, best_table = totals[m], shift, table
+        # a longer run of b can only score more
+        for later, total in enumerate(totals[m:], shift):
+            bounds[later] = min(bounds[later], total)
 
-        if totals[n][m] > best_score:
-            best_score, best_pairs = totals[n][m], []
-            i, j = n, m
-            while i > 0 and j > 0:
-                move = moves[i][j]
-                if move == "match":
-                    best_pairs.append((i - 1, (j - 1 + shift) % m))
-                if move != "skip b":
-                    i -= 1
-                if move != "skip a":
-                    j -= 1
-            best_pairs.reverse()
-    return best_score, best_pairs
+    matches = [(i, (j + best_shift) % m) for i, j in _trace_matches(best_table, m)]
+    return best_score, matches
 
 
-def _start_nearest(curves: list[Cubic], target: list[Cubic]) -> list[Cubic]:
+def _get_totals(
+    near: list[list[tuple[int, float]]], start: int, stop: int
+) -> list[list[float]]:
+    # the best score for the first i corners of a against each length of b[start:stop]
+    totals = [0.0] * (stop - start + 1)
+    table = [totals]
+    for row in near:
+        previous, totals, best = totals, totals[:], 0.0
+        for j, score in row[bisect_left(row, (start,)) : bisect_left(row, (stop,))]:
+            k = j - start
+            total = previous[k] + score
+            if total > best and total > previous[k + 1]:
+                best = total
+                end = bisect_left(previous, total, k + 1)
+                totals[k + 1 : end] = [total] * (end - k - 1)
+        table.append(totals)
+    return table
+
+
+def _trace_matches(table: list[list[float]], m: int) -> list[tuple[int, int]]:
+    matches = []
+    i, j = len(table) - 1, m
+    while i > 0 and j > 0:
+        total = table[i][j]
+        if total == table[i - 1][j]:
+            i -= 1
+        elif total == table[i][j - 1]:
+            j -= 1
+        else:
+            i, j = i - 1, j - 1
+            matches.append((i, j))
+    matches.reverse()
+    return matches
+
+
+def _start_nearest(curves: list[_Curve], target: list[_Curve]) -> list[_Curve]:
     if not curves or not target:
         return curves
-    k = min(range(len(curves)), key=lambda i: curves[i].p0.dist_to(target[0].p0))
+    k = min(range(len(curves)), key=lambda i: abs(curves[i][0] - target[0][0]))
     return curves[k:] + curves[:k]
 
 
-def _get_span(corners: list[_Corner], start: int, stop: int) -> list[Cubic]:
+def _get_span(corners: list[_Corner], start: int, stop: int) -> list[_Curve]:
     # apex to apex, all the way around when start == stop
     n = len(corners)
     curves = [*corners[start].after_apex, corners[start].edge]
@@ -264,13 +304,13 @@ def _get_span(corners: list[_Corner], start: int, stop: int) -> list[Cubic]:
 
 
 def _pair_curves(
-    xs: list[Cubic], ys: list[Cubic], x_anchor: Point, y_anchor: Point
-) -> list[tuple[Cubic, Cubic]]:
+    xs: list[_Curve], ys: list[_Curve], x_anchor: complex, y_anchor: complex
+) -> list[tuple[_Curve, _Curve]]:
     # cuts both runs at each other's joints, measured along the outline
     if not xs:
-        return [(Cubic(x_anchor, x_anchor, x_anchor, x_anchor), y) for y in ys]
+        return [((x_anchor,) * 4, y) for y in ys]
     if not ys:
-        return [(x, Cubic(y_anchor, y_anchor, y_anchor, y_anchor)) for x in xs]
+        return [(x, (y_anchor,) * 4) for x in xs]
 
     mx, my = [_Measured(c) for c in xs], [_Measured(c) for c in ys]
     total_x = sum(m.length for m in mx) or 1.0
@@ -285,7 +325,7 @@ def _pair_curves(
     while True:
         is_last_x, is_last_y = ix == len(mx) - 1, iy == len(my) - 1
         if is_last_x and is_last_y:
-            pairs.append((x.cubic, y.cubic))
+            pairs.append((x.curve, y.curve))
             return pairs
 
         is_same_cut = abs(end_x - end_y) < _SAME_CUT
@@ -293,18 +333,18 @@ def _pair_curves(
         take_y = not is_last_y and (is_last_x or is_same_cut or end_y < end_x)
 
         if take_x and take_y:
-            pairs.append((x.cubic, y.cubic))
+            pairs.append((x.curve, y.curve))
         elif take_x:
             head, tail = y.split(
                 (end_x - start_y) / (end_y - start_y) if end_y > start_y else 0.0
             )
-            pairs.append((x.cubic, head))
+            pairs.append((x.curve, head))
             y, start_y = _Measured(tail), end_x
         else:
             head, tail = x.split(
                 (end_y - start_x) / (end_x - start_x) if end_x > start_x else 0.0
             )
-            pairs.append((head, y.cubic))
+            pairs.append((head, y.curve))
             x, start_x = _Measured(tail), end_y
 
         if take_x:
@@ -318,18 +358,27 @@ def _pair_curves(
 
 
 class _Measured:
-    def __init__(self, cubic: Cubic):
-        self.cubic = cubic
-        self.lengths = [0.0]
-        previous = cubic.p0
-        for i in range(1, _LENGTH_SAMPLES + 1):
-            point = cubic.point_at(i / _LENGTH_SAMPLES)
-            self.lengths.append(self.lengths[-1] + previous.dist_to(point))
-            previous = point
-        self.length = self.lengths[-1]
+    def __init__(self, curve: _Curve):
+        self.curve = curve
 
-    def split(self, fraction: float) -> tuple[Cubic, Cubic]:
-        return self.cubic.split(self._get_t(fraction * self.length))
+    @cached_property
+    def lengths(self) -> list[float]:
+        p0, p1, p2, p3 = self.curve
+        length, previous = 0.0, p0
+        lengths = [length]
+        for w0, w1, w2, w3 in _SAMPLE_WEIGHTS:
+            point = p0 * w0 + p1 * w1 + p2 * w2 + p3 * w3
+            length += abs(point - previous)
+            lengths.append(length)
+            previous = point
+        return lengths
+
+    @property
+    def length(self) -> float:
+        return self.lengths[-1]
+
+    def split(self, fraction: float) -> tuple[_Curve, _Curve]:
+        return _split(self.curve, self._get_t(fraction * self.length))
 
     def _get_t(self, length: float) -> float:
         if length <= 0.0:
@@ -341,62 +390,68 @@ class _Measured:
         return 1.0
 
 
-def _clean(curves: list[Cubic]) -> list[Cubic]:
+def _clean(curves: list[_Curve]) -> list[_Curve]:
     return [_add_handles(c) for c in curves if not _is_point(c)]
 
 
-def _add_handles(c: Cubic) -> Cubic:
+def _add_handles(curve: _Curve) -> _Curve:
     # straight lines have their handles on the ends, which would squash the curve they morph into
-    if c.p0.dist_to(c.p1) >= _MIN_LENGTH or c.p2.dist_to(c.p3) >= _MIN_LENGTH:
-        return c
-    p1, p2 = Point.interpolate(c.p0, c.p3, 1 / 3), Point.interpolate(c.p0, c.p3, 2 / 3)
-    return Cubic(c.p0, p1, p2, c.p3)
+    p0, p1, p2, p3 = curve
+    if abs(p1 - p0) >= _MIN_LENGTH or abs(p3 - p2) >= _MIN_LENGTH:
+        return curve
+    return p0, p0 + (p3 - p0) * (1 / 3), p0 + (p3 - p0) * (2 / 3), p3
 
 
-def _is_point(c: Cubic) -> bool:
-    return c.p0.dist_to(c.p1) + c.p1.dist_to(c.p2) + c.p2.dist_to(c.p3) <= _MIN_LENGTH
+def _is_point(curve: _Curve) -> bool:
+    p0, p1, p2, p3 = curve
+    return abs(p1 - p0) + abs(p2 - p1) + abs(p3 - p2) <= _MIN_LENGTH
 
 
-def _is_smooth_at(curves: list[Cubic], i: int) -> bool:
-    n = len(curves)
-    before = next(
-        (curves[i - k] for k in range(n) if not _is_point(curves[i - k])), None
-    )
-    after = next(
-        (
-            curves[(i + k) % n]
-            for k in range(1, n + 1)
-            if not _is_point(curves[(i + k) % n])
-        ),
-        None,
-    )
-    if before is None or after is None:
-        return False
-    u = _get_tangent(before.p3 - p for p in (before.p2, before.p1, before.p0))
-    v = _get_tangent(p - after.p0 for p in (after.p1, after.p2, after.p3))
-    lengths = u.get_length() * v.get_length()
+def _get_smooth_joints(pairs: list[tuple[_Curve, _Curve]]) -> list[int]:
+    joints = set(range(len(pairs)))
+    for curves in zip(*pairs):
+        joints &= _get_smooth_ends(curves)
+    return sorted(joints)
+
+
+def _get_smooth_ends(curves: tuple[_Curve, ...]) -> set[int]:
+    solid = [i for i, c in enumerate(curves) if not _is_point(c)]
+    ends = set()
+    for i, following in zip(solid, solid[1:] + solid[:1]):
+        if _is_smooth_between(curves[i], curves[following]):
+            # points in between belong to the same joint
+            gap = (following - i) % len(curves) or len(curves)
+            ends.update((i + k) % len(curves) for k in range(gap))
+    return ends
+
+
+def _is_smooth_between(before: _Curve, after: _Curve) -> bool:
+    end, start = before[3], after[0]
+    u = next((end - p for p in before[2::-1] if abs(end - p) > _MIN_LENGTH), 0j)
+    v = next((p - start for p in after[1:] if abs(p - start) > _MIN_LENGTH), 0j)
+    lengths = abs(u) * abs(v)
     if lengths == 0.0:
         return False
-    cos = max(-1.0, min(1.0, u.dot_product(v) / lengths))
+    cos = max(-1.0, min(1.0, (u.conjugate() * v).real / lengths))
     return math.degrees(math.acos(cos)) < _SMOOTH_DEGREES
 
 
-def _get_tangent(candidates) -> Point:
-    return next(
-        (d for d in candidates if d.get_length() > _MIN_LENGTH), Point(0.0, 0.0)
-    )
-
-
-def _align_handles(curves: list[Cubic], i: int, j: int) -> None:
-    joint = curves[i].p3
-    handle_in, handle_out = joint - curves[i].p2, curves[j].p1 - joint
-    length_in, length_out = handle_in.get_length(), handle_out.get_length()
+def _align_handles(
+    leaving: list[complex], arriving: list[complex], ends: list[complex], i: int
+) -> None:
+    joint, following = ends[i], (i + 1) % len(ends)
+    handle_in, handle_out = joint - arriving[i], leaving[following] - joint
+    length_in, length_out = abs(handle_in), abs(handle_out)
     if length_in < _MIN_LENGTH or length_out < _MIN_LENGTH:
         return
-    direction = (handle_in / length_in + handle_out / length_out).get_direction()
-    if direction.get_length() == 0.0:
+    direction = handle_in / length_in + handle_out / length_out
+    size = abs(direction)
+    if size == 0.0:
         return
-    c = curves[i]
-    curves[i] = Cubic(c.p0, c.p1, joint - direction * length_in, joint)
-    d = curves[j]  # same curve as c when the outline has only one
-    curves[j] = Cubic(joint, joint + direction * length_out, d.p2, d.p3)
+    direction /= size
+    arriving[i] = joint - direction * length_in
+    leaving[following] = joint + direction * length_out
+
+
+def _to_point(z: complex) -> Point:
+    return Point(z.real, z.imag)
