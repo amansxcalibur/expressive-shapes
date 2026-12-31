@@ -35,6 +35,10 @@ class Morph:
         end: The shape at progress 1.
         twist: How far to turn on the way, in radians. Positive is clockwise on
             screen. Leave it out to find the best turn, or use 0 for straight lines.
+            Turns of up to about 60 degrees look best.
+
+    Raises:
+        ValueError: If twist is a full turn (2 * pi) or more, either way.
     """
 
     def __init__(
@@ -53,7 +57,15 @@ class Morph:
         self._smooth_joints = _get_smooth_joints(self._pairs)
 
     def get_cubics(self, progress: float) -> list[Cubic]:
-        """Return the outline at progress, where progress is in [0, 1]."""
+        """
+        Return the outline partway through the morph.
+
+        Args:
+            progress: How far the morph is, from 0 at start to 1 at end.
+
+        Returns:
+            The curves in order. Each one starts where the one before it ends.
+        """
         if not self._pairs:
             return []
         w_start, w_end, offset = get_motion(self._centers, progress, self._twist)

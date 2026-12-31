@@ -18,59 +18,50 @@ OUTPUT_DIR = BASE_DIR / "outputs"
 
 
 def draw_material_shape(unit_data, filename="shape.png", size=1000, margin=0):
-    draw_area = size - (margin * 2)
-
-    points = [
-        ((margin + ux * draw_area, margin + uy * draw_area), rounding)
-        for (ux, uy), rounding in unit_data
-    ]
-
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     ctx = cairo.Context(surface)
     ctx.set_source_rgb(0, 0, 0)  # black BG
     ctx.paint()
 
-    curves = RoundedPolygon(points).get_cubics()
-    if curves:
-        ctx.move_to(curves[0].p0.x, curves[0].p0.y)
-        for c in curves:
-            ctx.curve_to(c.p1.x, c.p1.y, c.p2.x, c.p2.y, c.p3.x, c.p3.y)
-        ctx.close_path()
+    # shapes live in a 1x1 space, so scale the drawing and not the points
+    draw_area = size - margin * 2
+    ctx.translate(margin, margin)
+    ctx.scale(draw_area, draw_area)
+    pixel = 1 / draw_area
+
+    curves = RoundedPolygon(unit_data).get_cubics()
+    ctx.move_to(curves[0].p0.x, curves[0].p0.y)
+    for c in curves:
+        ctx.curve_to(c.p1.x, c.p1.y, c.p2.x, c.p2.y, c.p3.x, c.p3.y)
+    ctx.close_path()
 
     ctx.set_source_rgb(1.0, 1.0, 1.0)
-    # ctx.fill_preserve()
-    ctx.set_line_width(1)
-    # ctx.set_source_rgb(0.3, 0.3, 0.3)
+    ctx.set_line_width(2 * pixel)
     ctx.stroke()
 
-    # --- debug dots ---
-    dot_radius = 6
+    dot_radius = 6 * pixel
     for c in curves:
-        # anchors (p0, p3), control points (p1, p2)
-        pts = [(c.p0, True), (c.p1, False), (c.p2, False), (c.p3, True)]
-
-        for pt, is_anchor in pts:
-            if is_anchor:
-                ctx.set_source_rgb(0.0, 0.4, 1.0)  # Deep Blue
-                ctx.arc(pt.x, pt.y, dot_radius, 0, 2 * math.pi)
-                ctx.fill()
-            else:
-                ctx.set_source_rgba(0.0, 0.8, 1.0, 0.7)  # Translucent Cyan
-                ctx.arc(pt.x, pt.y, dot_radius, 0, 2 * math.pi)
-                ctx.stroke()
-
-        # draw lines connecting handles to anchors
+        # lines from the handles to their anchors
         ctx.set_source_rgba(0.5, 0.5, 0.5, 0.5)
-        ctx.set_line_width(2)
         ctx.move_to(c.p0.x, c.p0.y)
         ctx.line_to(c.p1.x, c.p1.y)
         ctx.move_to(c.p3.x, c.p3.y)
         ctx.line_to(c.p2.x, c.p2.y)
         ctx.stroke()
 
-    ctx.set_source_rgb(1.0, 0.0, 0.5)  # Material Pink
-    for (vx, vy), _ in points:
-        ctx.arc(vx, vy, dot_radius + 2, 0, 2 * math.pi)
+        ctx.set_source_rgba(0.0, 0.8, 1.0, 0.7)  # cyan
+        for handle in (c.p1, c.p2):
+            ctx.arc(handle.x, handle.y, dot_radius, 0, 2 * math.pi)
+            ctx.stroke()
+
+        ctx.set_source_rgb(0.0, 0.4, 1.0)  # blue
+        for anchor in (c.p0, c.p3):
+            ctx.arc(anchor.x, anchor.y, dot_radius, 0, 2 * math.pi)
+            ctx.fill()
+
+    ctx.set_source_rgb(1.0, 0.0, 0.5)  # pink
+    for (x, y), _ in unit_data:
+        ctx.arc(x, y, dot_radius + 2 * pixel, 0, 2 * math.pi)
         ctx.fill()
 
     output_path = OUTPUT_DIR / filename

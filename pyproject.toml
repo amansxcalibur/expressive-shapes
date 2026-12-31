@@ -40,6 +40,7 @@ license-files = ["LICENSE"]
 
 [project.urls]
 Homepage = "https://github.com/amansxcalibur/expressive-shapes"
+Documentation = "https://amansxcalibur.github.io/expressive-shapes/"
 Source = "https://github.com/amansxcalibur/expressive-shapes"
 Issues = "https://github.com/amansxcalibur/expressive-shapes/issues"
 Changelog = "https://github.com/amansxcalibur/expressive-shapes/blob/main/CHANGELOG.md"

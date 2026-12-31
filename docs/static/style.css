@@ -1,0 +1,520 @@
+:root {
+    color-scheme: light dark;
+    --page: light-dark(#fbfbfc, #17181b);
+    --text: light-dark(#24262c, #e4e6eb);
+    --muted: light-dark(#626772, #9a9fab);
+    --line: light-dark(#e2e4e9, #2f3137);
+    --panel: light-dark(#f2f3f6, #1f2125);
+    --target: light-dark(#fbe3df, #47292a);
+    --link: light-dark(#b83a2c, #ff8a7d);
+    --shape: light-dark(#4b5263, #c1c7d3);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 54rem);
+    gap: 4rem;
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font: 1rem/1.55 system-ui, sans-serif;
+}
+
+a {
+    color: var(--link);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+code, pre {
+    font-family: ui-monospace, monospace;
+    font-size: 0.875rem;
+}
+
+/* Top bar, only on small screens */
+header {
+    display: none;
+}
+
+/* Sidebar, which the menu button opens on small screens */
+nav {
+    display: block;
+    position: sticky;
+    inset: 0 auto auto 0;
+    width: auto;
+    height: 100vh;
+    overflow-y: auto;
+    margin: 0;
+    padding: 2.5rem 1rem;
+    border: 0;
+    border-right: 1px solid var(--line);
+    background: var(--page);
+    color: inherit;
+}
+
+nav ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+nav a {
+    display: block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+    color: var(--muted);
+}
+
+nav a[aria-current] {
+    background: var(--panel);
+    color: var(--link);
+}
+
+/* pages */
+nav > ul > li {
+    margin-bottom: 0.75rem;
+}
+
+nav > ul > li > a {
+    color: var(--text);
+    font-weight: 600;
+}
+
+nav > ul > li > a[aria-current] {
+    color: var(--link);
+}
+
+/* what is inside them, one step in for each level */
+nav li ul {
+    margin-left: 0.6rem;
+    padding-left: 0.5rem;
+    border-left: 1px solid var(--line);
+}
+
+nav li li li a {
+    font-size: 0.875rem;
+}
+
+.title {
+    margin: 0;
+    font-weight: 700;
+}
+
+nav .title {
+    margin: 0 0 1.5rem 0.6rem;
+}
+
+.title small {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/* Content */
+main {
+    grid-column: 2;
+    padding: 2rem 0 6rem;
+}
+
+h1 {
+    margin: 0 0 0.5rem;
+    font-size: 2rem;
+}
+
+main > h2 {
+    margin-top: 2.5rem;
+}
+
+.path {
+    margin: 0 0 0.5rem;
+    color: var(--muted);
+}
+
+h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.5rem;
+}
+
+h3 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1rem;
+}
+
+p {
+    max-width: 44rem;
+    margin: 0 0 1rem;
+}
+
+section {
+    margin-top: 4rem;
+    scroll-margin-top: 2rem;
+}
+
+pre {
+    margin: 0 0 1.5rem;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+    scrollbar-color: var(--line) transparent;
+    background: var(--panel);
+    border-radius: 6px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--line);
+    text-align: left;
+    vertical-align: baseline;
+}
+
+th {
+    font-size: 0.875rem;
+}
+
+tr:nth-child(even) {
+    background: var(--panel);
+}
+
+td:last-child {
+    width: 100%;
+}
+
+td i {
+    color: var(--muted);
+}
+
+.name {
+    padding: 0.1rem 0.3rem;
+    background: var(--page);
+    border: 1px solid var(--line);
+}
+
+td:has(code), td:first-child {
+    white-space: nowrap;
+}
+
+tr:target, .presets :target {
+    background: var(--target);
+}
+
+/* Method details */
+.raises {
+    margin-top: 0.75rem;
+}
+
+.method {
+    margin: 0 0 2rem 1rem;
+    scroll-margin-top: 2rem;
+}
+
+.method h3 {
+    display: inline-block;
+    margin: 0 0 0.5rem;
+    padding: 0.3rem 0.9rem 0.3rem 0.6rem;
+    background: var(--panel);
+    border-left: 3px solid var(--line);
+    font-weight: 400;
+}
+
+.method:target h3 {
+    background: var(--target);
+}
+
+.method i {
+    color: var(--muted);
+}
+
+.method p, .method dl {
+    margin: 0 0 0.5rem 1rem;
+}
+
+dl {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+}
+
+dt {
+    font-weight: 600;
+}
+
+dd {
+    grid-column: 2;
+    margin: 0;
+}
+
+/* Examples */
+.copy {
+    position: relative;
+}
+
+.copy button {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    min-width: 4.5rem;
+    font-size: 0.875rem;
+}
+
+/* Preset gallery, where each row of four is a family */
+.presets {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 1rem;
+    border: solid var(--line);
+    border-width: 1px 0 0 1px;
+    text-align: center;
+}
+
+.presets div {
+    padding: 1rem 0.5rem;
+    border: solid var(--line);
+    border-width: 0 1px 1px 0;
+}
+
+.presets path {
+    fill: var(--shape);
+}
+
+.presets svg {
+    display: block;
+    width: 8rem;
+    max-width: 100%;
+    margin: 0 auto 0.5rem;
+}
+
+/* Demo */
+.figure {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1.5rem 2.5rem;
+    align-items: center;
+}
+
+.figure > * {
+    min-width: 0;
+}
+
+.figure > svg {
+    width: 100%;
+    max-width: 26rem;
+    margin: auto;
+}
+
+.figure svg * {
+    vector-effect: non-scaling-stroke;
+}
+
+.page {
+    fill: var(--page);
+}
+
+.shape {
+    fill: var(--shape);
+}
+
+/* Dark on light and light on dark, so they show on the shape and the page */
+.guide, .trail {
+    fill: none;
+    stroke: white;
+    mix-blend-mode: difference;
+}
+
+.guide {
+    stroke-dasharray: 4 4;
+}
+
+.trail {
+    stroke-opacity: 0.6;
+}
+
+.chosen {
+    fill: none;
+    stroke: var(--link);
+    stroke-width: 4;
+}
+
+.handle-line {
+    stroke: var(--link);
+}
+
+.figure circle {
+    r: 1.8px;
+    fill: var(--text);
+    stroke: var(--page);
+}
+
+.figure .joint {
+    r: 1px;
+    fill: var(--page);
+}
+
+.figure .p1, .figure .p2, .figure .handle {
+    fill: var(--page);
+    stroke: var(--text);
+    stroke-width: 2;
+}
+
+.figure .handle {
+    r: 2.5px;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.ready .handle {
+    cursor: grab;
+    pointer-events: all;
+}
+
+fieldset {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+}
+
+label {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    align-items: center;
+}
+
+input {
+    accent-color: var(--link);
+}
+
+input[type="range"] {
+    width: 100%;
+    margin: 0;
+}
+
+button {
+    font: inherit;
+}
+
+button {
+    justify-self: start;
+    min-width: 5rem;
+}
+
+fieldset:has([name="best"]:checked) [name="degrees"] {
+    opacity: 0.4;
+}
+
+#morph-frames {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+#morph-frames svg {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (max-width: 60rem) {
+    html {
+        scroll-padding-top: 3rem;
+    }
+
+    body {
+        display: block;
+    }
+
+    header {
+        display: flex;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        align-items: center;
+        justify-content: space-between;
+        height: 3rem;
+        padding-left: 1rem;
+        background: var(--page);
+        border-bottom: 1px solid var(--line);
+    }
+
+    header button {
+        min-width: 0;
+        height: 100%;
+        padding: 0 1rem;
+        background: none;
+        border: 0;
+        color: inherit;
+    }
+
+    header svg {
+        display: block;
+        width: 1.25rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+    }
+
+    nav {
+        position: fixed;
+        top: 3rem;
+        width: 100%;
+        height: calc(100dvh - 3rem);
+        padding: 1rem 0.4rem;
+        border: 0;
+    }
+
+    nav:not(:popover-open), nav .title {
+        display: none;
+    }
+
+    header:has(+ :popover-open) .open, header:not(:has(+ :popover-open)) .close {
+        display: none;
+    }
+
+    /* keeps the page still behind the menu */
+    html:has(nav:popover-open) {
+        overflow: hidden;
+    }
+
+    nav a {
+        padding-block: 0.4rem;
+    }
+
+    .presets {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    main {
+        padding: 1.5rem 1rem 4rem;
+    }
+
+    /* one row under another, so nothing is cut off */
+    .api tr, .api td {
+        display: block;
+    }
+
+    .api tr {
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--line);
+    }
+
+    .api td {
+        padding: 0;
+        border: 0;
+    }
+
+    .api td:has(code) {
+        white-space: normal;
+    }
+
+    .api tr:has(th), .api td:has(i:empty) {
+        display: none;
+    }
+}

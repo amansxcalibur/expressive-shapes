@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Classes{% endblock %}
+
+{% block content %}
+<h1>Classes</h1>
+<p>Make shapes, morph between them, and draw the curves you get back.</p>
+<table class="api">
+    {% for cls in classes %}
+    <tr><td><a href="{{ cls.name }}.html"><code class="name">{{ cls.name }}</code></a></td><td>{{ cls.summary }}</td></tr>
+    {% endfor %}
+</table>
+
+<h2>How they fit together</h2>
+<pre>
+from expressive_shapes import Morph, RoundedPolygon
+from expressive_shapes.shapes import arrow, heart
+
+morph = Morph(RoundedPolygon(heart), RoundedPolygon(arrow))
+curves = morph.get_cubics(0.5)  # a list of Cubic</pre>
+<p>For whole programs to copy, see the <a href="examples.html">examples</a>.</p>
+{% endblock %}

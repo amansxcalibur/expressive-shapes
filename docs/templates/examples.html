@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Examples{% endblock %}
+
+{% block content %}
+<h1>Examples</h1>
+<p>Save shapes as images, or morph them in a window.</p>
+
+<section id="venv">
+    <h2>PLEASE use a venv</h2>
+    <p>Pretty please. It is two lines, and your system Python will thank you.</p>
+    <div class="copy"><button hidden>Copy</button><pre>
+python3 -m venv venv
+source venv/bin/activate</pre></div>
+</section>
+
+{% for e in examples %}
+<section id="{{ e.title | replace(" ", "-") }}">
+    <h2>{{ e.title }}</h2>
+    {% if e.needs %}
+    <p>{{ e.needs }}</p>
+    {% endif %}
+    {% if e.install %}
+    <div class="copy"><button hidden>Copy</button><pre>{{ e.install }}</pre></div>
+    {% endif %}
+    <h3>{{ e.file }}</h3>
+    <div class="copy"><button hidden>Copy</button><pre>{{ e.code | e }}</pre></div>
+    <h3>Run</h3>
+    <div class="copy"><button hidden>Copy</button><pre>python {{ e.file }}</pre></div>
+</section>
+{% endfor %}
+<script src="copy.js"></script>
+{% endblock %}

@@ -1,0 +1,39 @@
+name: Publish docs
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  docs:
+    name: Build and publish to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Check that the demo matches the library
+        run: uv run --with pytest pytest tests/test_demo.py
+
+      - name: Build docs
+        run: uv run --with jinja2 docs/build.py
+
+      - name: Upload docs
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/site
+
+      - name: Publish docs
+        id: deployment
+        uses: actions/deploy-pages@v4

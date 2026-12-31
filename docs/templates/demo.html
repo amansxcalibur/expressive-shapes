@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Demo{% endblock %}
+
+{% block content %}
+<h1>Demo</h1>
+
+<section id="Corners">
+    <h2>Corners</h2>
+    <p>A shape is a list of corners in order. Each corner is a point and its rounding. The dashed line joins the points. Drag them and the list changes.</p>
+    <div class="figure">
+        <svg viewBox="-6 -6 112 112" role="group" aria-label="A shape with corners you can drag" data-radius="{{ soft.radius }}" data-smoothing="{{ soft.smoothing }}">
+            <rect class="page" x="-6" y="-6" width="112" height="112"/>
+            <path class="shape" d="{{ get_outline(corners, soft) }}"/>
+            <path class="guide" d="{{ get_lines(corners) }}Z"/>
+            {% for x, y in corners %}
+            <circle class="handle" tabindex="0" role="button" aria-label="Corner {{ loop.index }}, move with the arrow keys" cx="{{ "%g" | format(x * 100) }}" cy="{{ "%g" | format(y * 100) }}"/>
+            {% endfor %}
+        </svg>
+        <div>
+<pre>
+SOFT = CornerRounding({{ soft.radius }}, {{ soft.smoothing }})
+
+shape = RoundedPolygon([
+{% for x, y in corners %}
+    ((<span>{{ "%.2f" | format(x) }}</span>, <span>{{ "%.2f" | format(y) }}</span>), SOFT),
+{% endfor %}
+])</pre>
+            <p>{{ api("RoundedPolygon") }}</p>
+        </div>
+    </div>
+</section>
+
+<section id="Rounding">
+    <h2>Rounding</h2>
+    <p><code>radius</code> is the size of the corner. <code>smoothing</code> is how gently it starts, from 0 for a plain arc to 1 for a squircle. The dashed line is the same radius with no smoothing.</p>
+    <div class="figure">
+        <svg viewBox="-6 -6 112 112" role="img" aria-label="A square with this rounding" data-points="{{ square | tojson }}">
+            <rect class="page" x="-6" y="-6" width="112" height="112"/>
+            <path class="shape" d="{{ get_outline(square, CornerRounding(0.3, 1)) }}"/>
+            <path class="guide" d="{{ get_outline(square, CornerRounding(0.3)) }}"/>
+        </svg>
+        <div>
+            <fieldset disabled>
+                {{ slider("radius", 0, 0.5, 0.01, 0.3) }}
+                {{ slider("smoothing", 0, 1, 0.01, 1) }}
+            </fieldset>
+            <pre>CornerRounding(radius=<span>0.30</span>, smoothing=<span>1.00</span>)</pre>
+            <p>{{ api("CornerRounding") }}</p>
+        </div>
+    </div>
+</section>
+
+<section id="Curves">
+    <h2>Curves</h2>
+    <p><code>get_cubics</code> returns the outline as curves joined end to end. Each one goes from <code>p0</code> to <code>p3</code>. The hollow points are <code>p1</code> and <code>p2</code>, which pull it into a bend. When it is straight, they sit on its ends.</p>
+    <div class="figure">
+        <svg viewBox="-6 -6 112 112" role="img" aria-label="An outline with one curve picked out">
+            <rect class="page" x="-6" y="-6" width="112" height="112"/>{{ figure("g", "curves-figure") }}</svg>
+        <div>
+            <fieldset disabled>{{ slider("number", 1, curve_count, 1, 1, "curve") }}</fieldset>
+            {{ figure("pre", "curves-code") }}
+            <p>{{ api("Cubic") }}</p>
+        </div>
+    </div>
+</section>
+
+<section id="Morphing">
+    <h2>Morphing</h2>
+    <p><code>progress</code> goes from 0 at the start shape to 1 at the end shape.</p>
+    <p><code>twist</code> is how far the shape turns on the way. It always starts and lands on the same two shapes, and only the way between them changes. The thin lines are the paths some of the joints take, which are straight when <code>twist</code> is 0.</p>
+    <div class="figure">
+        <svg viewBox="-6 -6 112 112" role="img" aria-label="The morph at this progress">
+            <rect class="page" x="-6" y="-6" width="112" height="112"/>
+            <path class="shape" id="morph-shape" d="{{ figures["steps"][8] }}"/>
+            {{ figure("g", "morph-trails") }}
+        </svg>
+        <div>
+            <fieldset disabled>
+                {{ slider("progress", 0, 1, 0.01, 0.4) }}
+                {{ slider("degrees", -180, 180, 15, 0, "twist") }}
+                <label><span></span><span><input type="checkbox" name="best" checked> Find the best turn</span></label>
+                <button type="button" id="play">Play</button>
+            </fieldset>
+            {{ figure("pre", "morph-code") }}
+            <p>{{ api("Morph") }}</p>
+        </div>
+    </div>
+    {{ figure("div", "morph-frames") }}
+</section>
+<script type="module" src="demo.js"></script>
+{% endblock %}
+
+{% macro figure(tag, id) %}<{{ tag }} id="{{ id }}">{{ figures[id] }}</{{ tag }}>{% endmacro %}
+
+{% macro api(name) %}<a href="{{ name }}.html"><code>{{ name }}</code> in the API docs</a>{% endmacro %}
+
+{% macro slider(name, min, max, step, value, label=None) %}
+    <label><span>{{ label or name }}</span><input type="range" name="{{ name }}" min="{{ min }}" max="{{ max }}" step="{{ step }}" value="{{ value }}"></label>
+{% endmacro %}

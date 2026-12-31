@@ -11,6 +11,7 @@ from expressive_shapes.shapes import (
     arch,
     boom,
     star,
+    drop,
     heart,
     arrow,
     sunny,
@@ -50,7 +51,27 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 
 
+MORPH_SECONDS = 0.5
+PAUSE_SECONDS = 0.3
+
+
+def trace_outline(widget, ctx: cairo.Context, curves):
+    # shapes live in a 1x1 space, so scale the drawing and not the points
+    width = widget.get_allocated_width()
+    height = widget.get_allocated_height()
+    side = min(width, height)
+    ctx.translate((width - side) / 2, (height - side) / 2)
+    ctx.scale(side, side)
+
+    ctx.move_to(curves[0].p0.x, curves[0].p0.y)
+    for c in curves:
+        ctx.curve_to(c.p1.x, c.p1.y, c.p2.x, c.p2.y, c.p3.x, c.p3.y)
+    ctx.close_path()
+
+
 class BezierShapeMorph(Gtk.DrawingArea):
+    """Moves one step every time you press Enter in the terminal."""
+
     def __init__(self):
         super().__init__()
         self.set_hexpand(True)
@@ -58,38 +79,19 @@ class BezierShapeMorph(Gtk.DrawingArea):
 
         self.alpha = 0.0
         self.direction = 1
-        self.step_once = False
-
-        poly_start = RoundedPolygon(square)
-        poly_end = RoundedPolygon(fan)
-
-        self.morph = Morph(poly_start, poly_end)
+        self.morph = Morph(RoundedPolygon(square), RoundedPolygon(fan))
 
         self.connect("draw", self.on_draw)
-
-        GLib.timeout_add(16, self.update_animation)
-
         threading.Thread(target=self.wait_for_enter, daemon=True).start()
         self.show_all()
 
     def wait_for_enter(self):
         while True:
             input()
-            GLib.idle_add(self._trigger_step)
+            GLib.idle_add(self.step)
 
-    def _trigger_step(self):
-        self.step_once = True
-        return False  # run once
-
-    def update_animation(self):
-        if not self.step_once:
-            return True
-
-        self.step_once = False
-
-        # step = 0.032 * self.direction
-        step = 0.1 * self.direction
-        self.alpha += step
+    def step(self):
+        self.alpha += 0.1 * self.direction
 
         if self.alpha >= 1.0:
             self.alpha = 1.0
@@ -99,68 +101,13 @@ class BezierShapeMorph(Gtk.DrawingArea):
             self.direction = 1
 
         self.queue_draw()
-        return True
+        return False  # run once
 
     def on_draw(self, widget, ctx: cairo.Context):
-        width = self.get_allocated_width()
-        height = self.get_allocated_height()
-
-        side = min(width, height)
-        ctx.translate((width - side) / 2, (height - side) / 2)
-        scale_factor = side
-        ctx.scale(scale_factor, scale_factor)
-
-        curves = self.morph.get_cubics(self.alpha)
-
-        if not curves:
-            return False
-
-        ctx.move_to(curves[0].p0.x, curves[0].p0.y)
-
-        for c in curves:
-            # ctx.curve_to(control1_x, control1_y, control2_x, control2_y, end_x, end_y)
-            ctx.curve_to(c.p1.x, c.p1.y, c.p2.x, c.p2.y, c.p3.x, c.p3.y)
-
-        ctx.close_path()
-
-        ctx.set_source_rgb(0.4, 0.6, 0.9)
-        ctx.set_line_width(1 / scale_factor)
-        ctx.stroke_preserve()
-
-        ctx.set_source_rgba(0.4, 0.6, 0.9, 0.0)
-        ctx.fill()
-
-        # # --- debug dots ---
-        # dot_radius = 6
-        # for c in curves:
-        #     # anchors (p0, p3), control points (p1, p2)
-        #     pts = [(c.p0, True), (c.p1, False), (c.p2, False), (c.p3, True)]
-
-        #     for pt, is_anchor in pts:
-        #         if is_anchor:
-        #             ctx.set_source_rgb(0.0, 0.4, 1.0)  # Deep Blue
-        #             ctx.arc(pt.x, pt.y, dot_radius, 0, 2 * math.pi)
-        #             ctx.fill()
-        #         else:
-        #             ctx.set_source_rgba(0.0, 0.8, 1.0, 0.7)  # Translucent Cyan
-        #             ctx.arc(pt.x, pt.y, dot_radius, 0, 2 * math.pi)
-        #             ctx.stroke()
-
-        #     # draw lines connecting handles to anchors
-        #     ctx.set_source_rgba(0.5, 0.5, 0.5, 0.5)
-        #     ctx.set_line_width(2)
-        #     ctx.move_to(c.p0.x, c.p0.y)
-        #     ctx.line_to(c.p1.x, c.p1.y)
-        #     ctx.move_to(c.p3.x, c.p3.y)
-        #     ctx.line_to(c.p2.x, c.p2.y)
-        #     ctx.stroke()
-
-        # ctx.set_source_rgb(1.0, 0.0, 0.5)  # Material Pink
-        # for i in range(0, len(verts), 2):
-        #     vx, vy = verts[i], verts[i + 1]
-        #     ctx.arc(vx, vy, dot_radius + 2, 0, 2 * math.pi)
-        #     ctx.fill()
-
+        trace_outline(self, ctx, self.morph.get_cubics(self.alpha))
+        ctx.set_source_rgb(0.52, 0.55, 0.62)
+        ctx.set_line_width(ctx.device_to_user_distance(1, 1)[0])
+        ctx.stroke()
         return False
 
 
@@ -174,65 +121,65 @@ class AnimateShapeMorph(Gtk.DrawingArea):
 
         self.presets = [
             circle,
+            oval,
+            pill,
+            semicircle,
             square,
             slanted,
             arch,
-            semicircle,
-            oval,
-            pill,
+            fan,
             triangle,
             arrow,
-            fan,
             diamond,
-            clamshell,
+            shield,
             pentagon,
             gem,
-            very_sunny,
-            sunny,
+            clamshell,
+            star,
             cookie_4,
             cookie_6,
             cookie_7,
+            cookie_8,
             cookie_9,
             cookie_12,
-            leaf_clover_4,
-            leaf_clover_8,
+            very_sunny,
+            sunny,
             burst,
             soft_burst,
             boom,
             soft_boom,
-            puffy,
-            puffy_diamond,
             flower,
+            leaf_clover_4,
+            leaf_clover_8,
+            puffy_diamond,
+            puffy,
+            bun,
             ghost_ish,
+            organic_blob,
+            heart,
+            drop,
             pixel_circle,
             pixel_triangle,
-            bun,
-            heart,
-            star,
-            cookie_8,
-            organic_blob,
-            shield,
         ]
         self.current_idx = 0
 
         self.progress = 0.0
-        self.animation_speed = 0.032
-        self.pause_frames = 20
-        self.pause_counter = 0
+        self.started_at = None
 
         self._prepare_next_morph()
 
         self.connect("draw", self.on_draw)
-        GLib.timeout_add(16, self.update_animation)  # ~60 fps
+        self.add_tick_callback(self.on_tick)
         self.show_all()
 
     def _prepare_next_morph(self):
         next_idx = (self.current_idx + 1) % len(self.presets)
 
-        poly_start = RoundedPolygon(self.presets[self.current_idx])
-        poly_end = RoundedPolygon(self.presets[next_idx])
-
-        self.morph = Morph(poly_start, poly_end)
+        # matching the shapes is the slow part, so do it once and not every frame
+        self.morph = Morph(
+            RoundedPolygon(self.presets[self.current_idx]),
+            RoundedPolygon(self.presets[next_idx]),
+        )
 
     @staticmethod
     def _cubic_bezier(x1, y1, x2, y2):
@@ -288,49 +235,27 @@ class AnimateShapeMorph(Gtk.DrawingArea):
         else:
             return 0.2 + self._m3_ease_out((t - 0.4) / 0.6) * 0.8
 
-    def update_animation(self):
-        # handle the pause between shapes
-        if self.pause_counter > 0:
-            self.pause_counter -= 1
-            return True
+    def on_tick(self, widget, frame_clock):
+        now = frame_clock.get_frame_time() / 1_000_000
+        if self.started_at is None:
+            self.started_at = now
+        elapsed = now - self.started_at
 
-        self.progress += self.animation_speed
-
-        if self.progress >= 1.0:
-            self.progress = 0.0
+        if elapsed >= MORPH_SECONDS + PAUSE_SECONDS:
             self.current_idx = (self.current_idx + 1) % len(self.presets)
-            self.pause_counter = self.pause_frames
             self._prepare_next_morph()
+            self.started_at = now
+            elapsed = 0.0
 
-        self.queue_draw()
+        progress = min(elapsed / MORPH_SECONDS, 1.0)
+        if progress != self.progress:
+            self.progress = progress
+            self.queue_draw()
         return True
 
     def on_draw(self, widget, ctx: cairo.Context):
-        width = self.get_allocated_width()
-        height = self.get_allocated_height()
-
-        side = min(width, height)
-        ctx.translate((width - side) / 2, (height - side) / 2)
-        scale_factor = side
-        ctx.scale(scale_factor, scale_factor)
-
         alpha = self.material_easing(self.progress)
-
-        curves = self.morph.get_cubics(alpha)
-        if not curves:
-            return False
-
-        ctx.move_to(curves[0].p0.x, curves[0].p0.y)
-        for c in curves:
-            ctx.curve_to(c.p1.x, c.p1.y, c.p2.x, c.p2.y, c.p3.x, c.p3.y)
-
-        ctx.close_path()
-
-        ctx.set_source_rgb(0.24, 0.52, 0.93)
-        ctx.set_line_width(0)
-        ctx.stroke_preserve()
-
-        ctx.set_source_rgba(0.24, 0.52, 0.93, 1)
+        trace_outline(self, ctx, self.morph.get_cubics(alpha))
+        ctx.set_source_rgb(0.52, 0.55, 0.62)
         ctx.fill()
-
         return False

@@ -1,7 +1,8 @@
 from itertools import pairwise
+from collections.abc import Iterable
 
 from .bezier_geometry import Cubic, Point, get_weights, to_complex
-from .corner_rounding import round_corners
+from .corner_rounding import CornerRounding, round_corners
 
 _CENTER_SAMPLES = 16
 _CENTER_WEIGHTS = [get_weights(i / _CENTER_SAMPLES) for i in range(_CENTER_SAMPLES + 1)]
@@ -13,9 +14,12 @@ class RoundedPolygon:
 
     Args:
         points: The corners in order, each as ((x, y), CornerRounding).
+
+    Raises:
+        ValueError: If there are fewer than 3 points.
     """
 
-    def __init__(self, points):
+    def __init__(self, points: Iterable[tuple[tuple[float, float], CornerRounding]]):
         vertices, roundings = [], []
         for (x, y), rounding in points:
             vertices.append(Point(x, y))
@@ -32,7 +36,12 @@ class RoundedPolygon:
             self._edges.append(Cubic(start, start, end, end))
 
     def get_cubics(self) -> list[Cubic]:
-        """Return the outline as a closed loop of cubics."""
+        """
+        Return the outline as a closed loop of cubics.
+
+        Returns:
+            The curves in order. Each one starts where the one before it ends.
+        """
         cubics = []
         for (curves, _), edge in zip(self._corners, self._edges):
             cubics += [*curves, edge]

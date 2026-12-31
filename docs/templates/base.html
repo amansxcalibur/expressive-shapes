@@ -1,0 +1,61 @@
+{% macro nav_link(file, title) %}
+<a href="{{ file }}"{% if page == file %} aria-current="page"{% endif %}>{{ title }}</a>
+{% endmacro %}
+{% macro nav_sections(file, sections) %}
+{% if page == file and sections %}
+<ul>
+    {% for section in sections %}
+    <li><a href="#{{ section | replace(" ", "-") }}">{{ section }}</a></li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} - expressive-shapes</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Ccircle cx='4.5' cy='4.5' r='4.5' fill='%23848c9e'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <p class="title">expressive-shapes <small>{{ version }}</small></p>
+    <button popovertarget="menu" aria-label="Menu"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="open" d="M1 3.5h14M1 8h14M1 12.5h14"/><path class="close" d="m2.5 2.5 11 11m0-11-11 11"/></svg></button>
+</header>
+<nav id="menu" popover>
+    <p class="title">expressive-shapes <small>{{ version }}</small></p>
+    <ul>
+        <li>
+            {{ nav_link("index.html", "Classes") }}
+            <ul>
+                {% for c in classes %}
+                <li>
+                    {{ nav_link(c.name ~ ".html", c.name) }}
+                    {{ nav_sections(c.name ~ ".html", c.methods | map(attribute="name") | list) }}
+                </li>
+                {% endfor %}
+            </ul>
+        </li>
+        <li>
+            {{ nav_link("presets.html", "Presets") }}
+            {{ nav_sections("presets.html", ["Roundings", "Shapes"]) }}
+        </li>
+        <li>
+            {{ nav_link("examples.html", "Examples") }}
+            {{ nav_sections("examples.html", examples | map(attribute="title") | list) }}
+        </li>
+        <li>
+            {{ nav_link("demo.html", "Demo") }}
+            {{ nav_sections("demo.html", ["Corners", "Rounding", "Curves", "Morphing"]) }}
+        </li>
+        <li><a href="https://github.com/amansxcalibur/expressive-shapes">GitHub</a></li>
+    </ul>
+</nav>
+<main>
+{% block content %}{% endblock %}
+</main>
+<script src="menu.js"></script>
+</body>
+</html>

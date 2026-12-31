@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Presets{% endblock %}
+
+{% block content %}
+<h1>Presets</h1>
+<p>Ready-made points for <a href="RoundedPolygon.html"><code>RoundedPolygon</code></a>, from 0 to 1. They are plain lists, so they are easy to change.</p>
+<pre>
+from expressive_shapes import RoundedPolygon
+from expressive_shapes.shapes import heart
+
+shape = RoundedPolygon(heart)</pre>
+
+<section id="Roundings">
+    <h2>Roundings</h2>
+    <p>The presets are made with these, and they work for your own shapes too.</p>
+    <table>
+        <tr><th>Name</th><th>Radius</th><th>Smoothing</th></tr>
+        {% for name, rounding in roundings.items() %}
+        <tr id="{{ name }}"><td><code class="name">{{ name }}</code></td><td>{{ rounding.radius }}</td><td>{{ rounding.smoothing }}</td></tr>
+        {% endfor %}
+    </table>
+</section>
+
+<section id="Shapes">
+    <h2>Shapes</h2>
+    <div class="presets">
+        {% for name in presets %}
+        <div id="{{ name }}"><svg viewBox="0 0 100 100" aria-hidden="true">{{ draw_preset(name) }}</svg>{{ name }}</div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

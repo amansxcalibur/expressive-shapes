@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ cls.name }}{% endblock %}
+
+{% block content %}
+<p class="path"><a href="index.html">Classes</a> » {{ cls.name }}</p>
+<h1>{{ cls.name }}</h1>
+<p>{{ cls.summary }}</p>
+<pre>{{ cls.name }}{{ cls.signature }}</pre>
+
+<h2>Parameters</h2>
+<table class="api">
+    <tr><th>Name</th><th>Type</th><th>Description</th></tr>
+    {% for p in cls.parameters %}
+    <tr><td><code class="name">{{ p.name }}</code></td><td><code>{{ p.type }}</code></td><td>{{ p.text }}</td></tr>
+    {% endfor %}
+</table>
+{% for error, text in cls.raises.items() %}
+<p class="raises"><b>Raises</b> <code class="name">{{ error }}</code> {{ text }}</p>
+{% endfor %}
+
+{% if cls.methods %}
+<h2>Methods</h2>
+<table class="api">
+    <tr><th></th><th>Name</th><th>Returns</th><th>Description</th></tr>
+    {% for m in cls.methods %}
+    <tr><td><i>{{ m.kind }}</i></td><td><a href="#{{ m.name }}"><code class="name">{{ m.name }}</code></a> <code>{{ m.signature }}</code></td><td><code>{{ m.returns }}</code></td><td>{{ m.summary }}</td></tr>
+    {% endfor %}
+</table>
+
+<h2>Method details</h2>
+{% for m in cls.methods %}
+<div class="method" id="{{ m.name }}">
+    <h3><code>{% if m.kind %}<i>{{ m.kind }}</i> {% endif %}<b>{{ m.name }}</b>{{ m.signature }}</code></h3>
+    <p>{{ m.summary }}</p>
+    <dl>
+        {% if m.parameters %}
+        <dt>Parameters</dt>
+        {% for p in m.parameters %}
+        <dd><b>{{ p.name }}</b> (<code>{{ p.type }}</code>) – {{ p.text }}</dd>
+        {% endfor %}
+        {% endif %}
+        <dt>Returns</dt>
+        <dd><code>{{ m.returns }}</code>{% if m.returned %} – {{ m.returned }}{% endif %}</dd>
+    </dl>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

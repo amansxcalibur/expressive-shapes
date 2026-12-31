@@ -36,5 +36,5 @@ if __name__ == "__main__":
         "open_inspector": False,
     }
 
-    app = Application("cairo-shapes", **app_kwargs)
+    app = Application("expressive-shapes", **app_kwargs)
     app.run()

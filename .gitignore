@@ -12,6 +12,9 @@ __pycache__/
 # Generated PNGs and SVGs
 outputs/
 
+# Generated docs
+docs/site/
+
 # Build
 dist/
 build/
